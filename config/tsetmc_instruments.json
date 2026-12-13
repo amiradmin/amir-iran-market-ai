@@ -1,0 +1,57 @@
+[
+  {
+    "symbol": "عیار",
+    "source_symbol": "عيار",
+    "ins_code": "34144395039913458",
+    "c_isin": "IRTKMOFD0006",
+    "instrument_id": "IRTKMOFD0001",
+    "flow": 7,
+    "source_url": "https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/34144395039913458",
+    "retrieved_at_utc": "2026-12-13T04:38:29+00:00",
+    "response_sha256": "6430333cf656e556a94ffaa73dd898f8b58624fa011b8ad58861e88a38f7244e"
+  },
+  {
+    "symbol": "اطلس",
+    "source_symbol": "اطلس",
+    "ins_code": "11427939669935844",
+    "c_isin": "IRT3SATF0007",
+    "instrument_id": "IRT3SATF0001",
+    "flow": 2,
+    "source_url": "https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/11427939669935844",
+    "retrieved_at_utc": "2026-12-13T04:38:29+00:00",
+    "response_sha256": "f196998b99c5fe9a8543856e0195221dc9584f20c0ba03b9c1a36ad5eddcad1a"
+  },
+  {
+    "symbol": "آوند",
+    "source_symbol": "آوند",
+    "ins_code": "31039212000825988",
+    "c_isin": "IRT3AVNF0008",
+    "instrument_id": "IRT3AVNF0001",
+    "flow": 2,
+    "source_url": "https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/31039212000825988",
+    "retrieved_at_utc": "2026-12-13T04:38:29+00:00",
+    "response_sha256": "a0dfb35dc6aa76a6c19ea99c72dbf06d0c2c1eff0e8bfdec2e560bef65a4dea5"
+  },
+  {
+    "symbol": "خودرو",
+    "source_symbol": "خودرو",
+    "ins_code": "65883838195688438",
+    "c_isin": "IRO1IKCO0008",
+    "instrument_id": "IRO1IKCO0001",
+    "flow": 1,
+    "source_url": "https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/65883838195688438",
+    "retrieved_at_utc": "2026-12-13T04:38:29+00:00",
+    "response_sha256": "12cf1276f580698f9a5271ac36ba13a697f16ea1f6b8c3108bfb403976c8c902"
+  },
+  {
+    "symbol": "توان",
+    "source_symbol": "توان",
+    "ins_code": "41927452991671109",
+    "c_isin": "IRT3TVAF0002",
+    "instrument_id": "IRT3TVAF0001",
+    "flow": 2,
+    "source_url": "https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/41927452991671109",
+    "retrieved_at_utc": "2026-12-13T04:38:29+00:00",
+    "response_sha256": "a2e6eafdd9c7743e4902850a186a5dc5d7175ac45b43a39c358be348a3d8ae34"
+  }
+]
