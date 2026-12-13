@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/vazirmatn';
+import { Intelligence, PriceHistory } from './intelligence';
+import { formatPersianDate, formatPersianUtcTimestamp } from './dates';
+import { TradingDashboard } from './trading';
+import { usePreference } from './preferences';
 import './style.css';
 
 const healthLabels = {
@@ -26,7 +30,7 @@ function HealthStatus({ label, status }) {
   );
 }
 
-function InstrumentDetail({ row }) {
+function InstrumentDetail({ row, finding }) {
   return (
     <aside id="instrument-detail" className="panel detail-panel" tabIndex={-1} aria-label="جزئیات نماد انتخاب‌شده">
       <div className="panel-heading">
@@ -40,13 +44,14 @@ function InstrumentDetail({ row }) {
           </div>
           {row.status === 'ok' ? (
             <dl className="source-list">
-              <div><dt>تاریخ جلسه (میلادی)</dt><dd><bdi dir="ltr">{row.session_date}</bdi></dd></div>
+              <div><dt>تاریخ جلسه (شمسی)</dt><dd><time dateTime={row.session_date} dir="ltr">{formatPersianDate(row.session_date)}</time></dd></div>
               <div><dt>ساعت ثبت‌شده در منبع</dt><dd>{row.source_time ? <bdi dir="ltr">{row.source_time}</bdi> : 'نامشخص'}</dd></div>
-              <div><dt>زمان دریافت (<bdi dir="ltr">UTC</bdi>)</dt><dd><bdi dir="ltr">{row.retrieved_at_utc.replace('T', ' ').replace('+00:00', '')}</bdi></dd></div>
+              <div><dt>زمان دریافت (<bdi dir="ltr">UTC</bdi>)</dt><dd><time dateTime={row.retrieved_at_utc} dir="ltr">{formatPersianUtcTimestamp(row.retrieved_at_utc)}</time></dd></div>
               <div><dt>منبع داده</dt><dd><a href={row.source_url}><bdi dir="ltr">TSETMC ↗</bdi></a></dd></div>
             </dl>
           ) : <p className="empty-detail">{row.status === 'unmapped' ? 'شناسهٔ تأییدشده برای این نماد در دسترس نیست.' : 'دادهٔ معتبر از منبع دریافت نشد.'}</p>}
           {row.status === 'ok' && <p className="source-note">منطقهٔ زمانی ساعت ثبت‌شده در منبع تأیید نشده است.</p>}
+          <PriceHistory key={row.symbol} finding={finding} />
         </>
       ) : <p className="empty-detail">پس از دریافت داده‌ها، جزئیات نماد در این بخش نمایش داده می‌شود.</p>}
     </aside>
@@ -104,8 +109,10 @@ function Dashboard() {
   const [api, setApi] = useState('checking');
   const [database, setDatabase] = useState('checking');
   const [marketRows, setMarketRows] = useState(undefined);
+  const [report, setReport] = useState(undefined);
+  const [showMarket, setShowMarket] = usePreference('market-data-open', window.location.hash === '#market-data');
   const [refresh, setRefresh] = useState(0);
-  const [selectedSymbol, setSelectedSymbol] = useState(null);
+  const [selectedSymbol, setSelectedSymbol] = usePreference('selected-market-symbol', null);
   const [sortOrder, setSortOrder] = useState('watchlist');
 
   useEffect(() => {
@@ -133,17 +140,31 @@ function Dashboard() {
   useEffect(() => {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
+    readJson('/api/intelligence', signal).then(
+      (data) => { if (!controller.signal.aborted) setReport(data); },
+      () => { if (!controller.signal.aborted) setReport(null); },
+    );
+    return () => controller.abort();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!showMarket) return undefined;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
     readJson('/api/watchlist/market-data', signal).then(
       (rows) => { if (!controller.signal.aborted) setMarketRows(rows); },
       () => { if (!controller.signal.aborted) setMarketRows(null); },
     );
     return () => controller.abort();
-  }, [refresh]);
+  }, [refresh, showMarket]);
 
   const available = marketRows?.filter((row) => row.status === 'ok') ?? [];
+
   const selected = marketRows?.find((row) => row.symbol === selectedSymbol) ?? available[0] ?? marketRows?.[0];
-  const latestSession = available.reduce((latest, row) => row.session_date > latest ? row.session_date : latest, '');
-  const trades = available.reduce((total, row) => total + row.trade_count, 0);
+  const findings = report?.symbols ?? [];
+  const latestSession = findings.reduce((latest, row) => row.session_date > latest ? row.session_date : latest, '');
+  const investigations = findings.filter((row) => row.investigate_activity).length;
+  const observed = findings.filter((row) => row.session_date).length;
 
   const selectInstrument = (symbol) => {
     setSelectedSymbol(symbol);
@@ -153,6 +174,7 @@ function Dashboard() {
   };
 
   const refreshMarket = () => {
+    setReport(undefined);
     setMarketRows(undefined);
     setRefresh((previous) => previous + 1);
   };
@@ -167,7 +189,9 @@ function Dashboard() {
             <div><strong>امیر</strong><span>هوش مصنوعی بازار ایران</span></div>
           </div>
           <nav aria-label="بخش‌های داشبورد">
-            <a href="#watchlist"><span aria-hidden="true">▦</span> دیده‌بان بازار</a>
+            <a href="#trading-recommendations"><span aria-hidden="true">◉</span> پیشنهادهای معاملاتی</a>
+            <a href="#intelligence"><span aria-hidden="true">◇</span> شواهد بازار</a>
+            <a href="#market-data" onClick={() => setShowMarket(true)}><span aria-hidden="true">▦</span> داده‌های بازار</a>
             <a href="#system"><span aria-hidden="true">◉</span> وضعیت سامانه</a>
           </nav>
           <section id="system" className="system-panel" aria-labelledby="system-heading">
@@ -182,36 +206,45 @@ function Dashboard() {
         <main id="dashboard">
           <header className="page-heading">
             <div>
-              <h1>دیده‌بان بازار</h1>
-              <p>فعالیت معاملاتی نمادهای منتخب در آخرین جلسهٔ ثبت‌شده پیش از امروز</p>
+              <h1>مرکز معاملات کوتاه‌مدت</h1>
+              <p>بررسی فرصت‌ها، زمان ورود و خروج، و ریسک پیش از معاملهٔ دستی</p>
             </div>
-            <button className="refresh-button" onClick={refreshMarket} disabled={marketRows === undefined}>
+            <button className="refresh-button" onClick={refreshMarket} disabled={report === undefined}>
               <span aria-hidden="true">↻</span> به‌روزرسانی
             </button>
           </header>
 
-          <dl className="summary-grid">
+          <TradingDashboard refresh={refresh} />
+
+          <dl className="summary-grid trading-summary">
             <div className="summary-card summary-card--accent">
-              <dt>نمادهای دارای داده</dt>
-              <dd>{Array.isArray(marketRows) ? <>{quantity.format(available.length)} <small>از {quantity.format(marketRows.length)} نماد</small></> : '—'}</dd>
+              <dt>نمادهای شایستهٔ بررسی حجم</dt>
+              <dd>{observed ? quantity.format(investigations) : '—'}</dd>
             </div>
             <div className="summary-card">
-              <dt>تعداد معاملات نمایش‌داده‌شده</dt>
-              <dd>{available.length ? quantity.format(trades) : '—'}</dd>
+              <dt>نمادهای دارای تاریخچهٔ ذخیره‌شده</dt>
+              <dd>{report ? <>{quantity.format(observed)} <small>از {quantity.format(findings.length)} نماد</small></> : '—'}</dd>
             </div>
             <div className="summary-card">
-              <dt>تازه‌ترین تاریخ جلسه (میلادی)</dt>
-              <dd><bdi dir="ltr">{latestSession || '—'}</bdi></dd>
+              <dt>تازه‌ترین تاریخ جلسه (شمسی)</dt>
+              <dd>{latestSession ? <time dateTime={latestSession} dir="ltr">{formatPersianDate(latestSession)}</time> : '—'}</dd>
             </div>
           </dl>
 
-          <div className="market-grid">
-            <section id="watchlist" className="panel watchlist-panel" aria-labelledby="market-heading" aria-busy={marketRows === undefined}>
-              <div className="panel-heading"><h2 id="market-heading">فعالیت معاملات</h2><span className="source-label"><bdi dir="ltr">TSETMC</bdi></span></div>
-              <MarketTable rows={marketRows} selectedSymbol={selected?.symbol} onSelect={selectInstrument} sortOrder={sortOrder} onSort={setSortOrder} />
-            </section>
-            <InstrumentDetail row={selected} />
-          </div>
+          <Intelligence report={report} />
+
+          <details id="market-data" className="market-disclosure" open={showMarket} onToggle={(event) => {
+            if (event.currentTarget.open !== showMarket) setShowMarket(event.currentTarget.open);
+          }}>
+            <summary>داده‌های بازار <bdi dir="ltr">TSETMC</bdi></summary>
+            <div className="market-grid">
+              <section id="watchlist" className="panel watchlist-panel" aria-labelledby="market-heading" aria-busy={showMarket && marketRows === undefined}>
+                <div className="panel-heading"><h2 id="market-heading">فعالیت معاملات</h2></div>
+                <MarketTable rows={marketRows} selectedSymbol={selected?.symbol} onSelect={selectInstrument} sortOrder={sortOrder} onSort={setSortOrder} />
+              </section>
+              <InstrumentDetail row={selected} finding={findings.find((finding) => finding.symbol === selected?.symbol)} />
+            </div>
+          </details>
         </main>
       </div>
     </>

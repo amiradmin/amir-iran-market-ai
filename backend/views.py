@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from django.db import DatabaseError, connection
@@ -11,13 +9,10 @@ from django.http import HttpRequest, JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
+from backend.instruments import instrument_reference, watchlist_symbols
+from backend.intelligence import summarize_history
+from backend.models import DailyHistorySnapshot
 from backend.tsetmc import fetch_session
-
-WATCHLIST = Path(__file__).resolve().parents[1] / "config" / "watchlist.json"
-
-
-def watchlist_symbols() -> list[str]:
-    return json.loads(WATCHLIST.read_text(encoding="utf-8"))
 
 
 @require_GET
@@ -51,8 +46,7 @@ def watchlist(request: HttpRequest) -> JsonResponse:
 @require_GET
 @never_cache
 def watchlist_market_data(request: HttpRequest) -> JsonResponse:
-    references = json.loads(WATCHLIST.with_name("tsetmc_instruments.json").read_text(encoding="utf-8"))
-    instruments = {row["symbol"]: row for row in references}
+    instruments = instrument_reference()
     today = datetime.now(ZoneInfo("Asia/Tehran")).date()
     with ThreadPoolExecutor(max_workers=5) as pool:
         rows = list(pool.map(
@@ -60,3 +54,40 @@ def watchlist_market_data(request: HttpRequest) -> JsonResponse:
             watchlist_symbols(),
         ))
     return JsonResponse(rows, safe=False)
+
+
+@require_GET
+@never_cache
+def intelligence(request: HttpRequest) -> JsonResponse:
+    instruments = instrument_reference()
+    symbols = watchlist_symbols()
+    codes = [instruments[symbol]["ins_code"] for symbol in symbols if symbol in instruments]
+    snapshots = {
+        snapshot.ins_code: snapshot
+        for snapshot in DailyHistorySnapshot.objects.filter(ins_code__in=codes)
+        .order_by("ins_code", "-retrieved_at", "-pk")
+        .distinct("ins_code")
+    }
+    findings = []
+    for symbol in symbols:
+        snapshot = snapshots.get(instruments.get(symbol, {}).get("ins_code"))
+        facts = summarize_history(snapshot.bars if snapshot else [])
+        findings.append({
+            "symbol": symbol,
+            **facts,
+            "history": snapshot.bars if snapshot else [],
+            "source": {
+                "url": snapshot.source_url,
+                "retrieved_at_utc": snapshot.retrieved_at.isoformat(timespec="seconds"),
+                "response_sha256": snapshot.response_sha256,
+                "volume_unit": snapshot.volume_unit,
+                "price_unit": "unverified_native_quote",
+            } if snapshot else None,
+        })
+    return JsonResponse({
+        "symbols": findings,
+        "market_regime": "INSUFFICIENT_DATA",
+        "forecast": "NOT_READY",
+        "decision": "NOT_READY",
+        "historical_evaluation": "INSUFFICIENT_DATA",
+    })

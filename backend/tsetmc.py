@@ -2,26 +2,31 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import date, datetime, timezone
+from decimal import Decimal
+from http.client import HTTPException
 from urllib.request import Request, urlopen
 
 DAILY_LIST = "https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceDailyList"
 MAX_RESPONSE_BYTES = 64 * 1024
+HISTORY_REQUEST_ROWS = 120
 
 
 def _quantity(value: object) -> int | None:
     if type(value) is int and 0 <= value <= 2**53 - 1:
         return value
-    if type(value) is float and 0 <= value <= 2**53 - 1 and value.is_integer():
+    if type(value) is Decimal and not value.is_finite():
+        return None
+    if type(value) in (float, Decimal) and 0 <= value <= 2**53 - 1 and value == int(value):
         return int(value)
     return None
 
 
-def latest_session(payload: object, ins_code: str, today: date) -> dict | None:
-    """Select the latest prior, traded session with verified identity and quantities."""
+def _traded_sessions(payload: object, ins_code: str, today: date) -> list:
     if not isinstance(payload, dict) or not isinstance(payload.get("closingPriceDaily"), list):
-        return None
+        return []
 
     sessions = []
     for row in payload["closingPriceDaily"]:
@@ -46,14 +51,97 @@ def latest_session(payload: object, ins_code: str, today: date) -> dict | None:
             candidate = f"{raw_time:06d}"
             if int(candidate[2:4]) < 60 and int(candidate[4:]) < 60:
                 source_time = f"{candidate[:2]}:{candidate[2:4]}:{candidate[4:]}"
-        sessions.append({
+        sessions.append((row, {
             "session_date": session_date.isoformat(),
             "source_time": source_time,
             "volume": volume,
             "trade_count": trades,
-        })
+        }))
 
-    return max(sessions, key=lambda row: row["session_date"], default=None)
+    return sessions
+
+
+def latest_session(payload: object, ins_code: str, today: date) -> dict | None:
+    """Select the latest prior, traded session with verified identity and quantities."""
+    return max(
+        (session for _, session in _traded_sessions(payload, ins_code, today)),
+        key=lambda row: row["session_date"],
+        default=None,
+    )
+
+
+def _price(value: object) -> Decimal | None:
+    if type(value) not in (int, float, Decimal):
+        return None
+    price = Decimal(str(value))
+    if not price.is_finite() or not 0 < price <= 2**53 - 1:
+        return None
+    return price
+
+
+def historical_bars(payload: object, ins_code: str, today: date) -> list[dict]:
+    """Preserve provider daily OHLCV in its native quote scale."""
+    by_date: dict[str, dict] = {}
+    seen_dates: set[str] = set()
+    for raw, session in _traded_sessions(payload, ins_code, today):
+        day = session["session_date"]
+        if day in seen_dates:
+            by_date.pop(day, None)
+            continue
+        seen_dates.add(day)
+
+        opening, high, low, closing = (
+            _price(raw.get(field)) for field in ("priceFirst", "priceMax", "priceMin", "pClosing")
+        )
+        if None in (opening, high, low, closing) or not (low <= opening <= high and low <= closing <= high):
+            continue
+        previous = _price(raw.get("priceYesterday"))
+        by_date[day] = {
+            **session,
+            "source_date_raw": raw["dEven"],
+            "source_time_raw": raw.get("hEven") if type(raw.get("hEven")) is int else None,
+            "open": str(opening),
+            "high": str(high),
+            "low": str(low),
+            "close": str(closing),
+            "previous_close_reference": str(previous) if previous is not None else None,
+        }
+    return [by_date[day] for day in sorted(by_date)]
+
+
+def _fetch_daily(ins_code: str, limit: int) -> tuple[str, bytes] | None:
+    url = f"{DAILY_LIST}/{ins_code}/{limit}"
+    request = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+    try:
+        with urlopen(request, timeout=6) as response:
+            if response.headers.get_content_type() != "application/json":
+                return None
+            body = response.read(MAX_RESPONSE_BYTES + 1)
+    except (OSError, HTTPException):
+        return None
+    return (url, body) if len(body) <= MAX_RESPONSE_BYTES else None
+
+
+def fetch_history(instrument: dict, today: date) -> dict | None:
+    result = _fetch_daily(instrument["ins_code"], HISTORY_REQUEST_ROWS)
+    if result is None:
+        return None
+    url, body = result
+    retrieved_at = datetime.now(timezone.utc)
+    try:
+        payload = json.loads(body, parse_float=Decimal)
+        bars = historical_bars(payload, instrument["ins_code"], today)
+    except ValueError:
+        return None
+    if not bars:
+        return None
+    return {
+        "source_url": url,
+        "retrieved_at": retrieved_at,
+        "response_sha256": hashlib.sha256(body).hexdigest(),
+        "volume_unit": instrument["volume_unit"],
+        "bars": bars,
+    }
 
 
 def fetch_session(symbol: str, instrument: dict | None, today: date) -> dict:
@@ -61,18 +149,14 @@ def fetch_session(symbol: str, instrument: dict | None, today: date) -> dict:
         return {"symbol": symbol, "status": "unmapped"}
 
     ins_code = instrument["ins_code"]
-    url = f"{DAILY_LIST}/{ins_code}/5"
-    request = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+    result = _fetch_daily(ins_code, 5)
+    if result is None:
+        return {"symbol": symbol, "status": "unavailable"}
+    url, body = result
+    retrieved_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     try:
-        with urlopen(request, timeout=6) as response:
-            if response.headers.get_content_type() != "application/json":
-                return {"symbol": symbol, "status": "unavailable"}
-            body = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(body) > MAX_RESPONSE_BYTES:
-            return {"symbol": symbol, "status": "unavailable"}
-        retrieved_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         session = latest_session(json.loads(body), ins_code, today)
-    except (OSError, ValueError):
+    except ValueError:
         return {"symbol": symbol, "status": "unavailable"}
 
     if session is None:

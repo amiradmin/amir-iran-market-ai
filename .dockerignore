@@ -5,3 +5,9 @@
 !config/
 !config/watchlist.json
 !config/tsetmc_instruments.json
+!backend/management/
+!backend/management/*.py
+!backend/management/commands/
+!backend/management/commands/*.py
+!backend/migrations/
+!backend/migrations/*.py

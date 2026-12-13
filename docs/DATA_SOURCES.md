@@ -65,3 +65,27 @@ The JSON samples do not carry a timezone offset or a currency label for these fi
 Store the provider, exact request URL and parameters, endpoint and schema version when available, raw instrument ID and ticker, raw date and time fields, timezone and its evidence, normalized UTC when justified, actual UTC retrieval time, HTTP status and cache headers, response hash, and a raw payload reference. Treat rejected, empty, stale, and malformed responses as separate outcomes.
 
 Track first observed availability separately from event and retrieval time. An HTTP `Date` header identifies a response timestamp and can reflect caching. A historical download proves that the record was observable when retrieved. Preserve versions and late arrivals, and use only values known by the decision time in backtests. Keep explicitly labeled synthetic fixtures separate from source evidence.
+
+## Historical OHLCV collection
+
+The 30-row variant of `GetClosingPriceDailyList/{insCode}/30` returned HTTP 200 and 30 raw rows per watchlist symbol during verification. The collector accepts only matching instrument codes, valid session dates before the current Tehran calendar day, positive trading volume and count, and coherent positive OHLC values. It excludes duplicate dates. Retained rows can therefore be fewer than 30.
+
+Daily open, high, low, and close use `priceFirst`, `priceMax`, `priceMin`, and `pClosing`. The last trade field `pDrCotVal` is separate from the provider closing price. Volume uses `qTotTran5J`. The source's `priceYesterday` is stored as a comparison reference, with currency scale still unverified. Storage retains the native quote, endpoint URL, response digest, raw `dEven` and `hEven`, and UTC retrieval timestamp. Raw response bodies are not stored.
+
+## Phase 1.3 instrument classifications
+
+On December 13, 2026, direct TSETMC Identity requests were matched to all five configured instrument codes. The issuer pages independently establish the fund subtypes. Classifications refer to the current instrument identity and must not be retroactively assumed across all historical dates.
+
+| Symbol | Verified classification | Evidence |
+| --- | --- | --- |
+| عیار | Gold ETF | [Mofid Ayar](https://www.emofid.com/funds/ayar/) |
+| اطلس | Equity ETF | [Mofid Atlas](https://www.emofid.com/funds/atlas/) |
+| آوند | Fixed-income ETF | [Mofid Avand](https://www.emofid.com/funds/avand/) |
+| خودرو | Iran Khodro equity | [TSETMC instrument identity](https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/65883838195688438) |
+| توان | Leveraged ETF, tradeable premium unit | [Mofid Tavan](https://www.emofid.com/funds/tavan-leveraged/) |
+
+## Extended short-term history
+
+Direct verification in the development environment confirmed the `GetClosingPriceDailyList/{insCode}/120` route for all five configured instruments. In the first local collection the validator retained 116 rows for عیار, 120 for اطلس, 120 for آوند, 115 for خودرو, and 120 for توان. Existing 30-row snapshots were preserved. Additional coverage is granted only for rows that pass the existing identity, date, activity, and OHLC validation. The feature layer further truncates its warmup window at the first missing or mismatched previous-close reference when walking backwards.
+
+No complete session calendar, timestamped executable quotes, or genuine intraday bar feed is verified. Dates with no retained observation do not establish a holiday or suspension. Prices remain in the native source scale until IRR or TOMAN denomination is confirmed.

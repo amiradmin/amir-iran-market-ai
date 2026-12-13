@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from django.urls import path
 
-from backend import views
+from backend import trading_views, views
 
 urlpatterns = [
     path("api/health", views.health),
+    path("api/trading/recommendations", trading_views.recommendations),
+    path("api/trading/signals", trading_views.signal_history),
+    path("api/trading/paper-portfolio", trading_views.paper_portfolio),
+    path("api/intelligence", views.intelligence),
     path("api/health/db", views.database_health),
     path("api/watchlist", views.watchlist),
     path("api/watchlist/market-data", views.watchlist_market_data),

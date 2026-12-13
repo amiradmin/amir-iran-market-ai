@@ -4,5 +4,6 @@ COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ backend/
 COPY config/watchlist.json config/tsetmc_instruments.json config/
+ENV PYTHONDONTWRITEBYTECODE=1
 ENV DJANGO_SETTINGS_MODULE=backend.settings
-CMD ["gunicorn", "backend.wsgi:application", "--bind", "0.0.0.0:8000", "--threads", "4", "--preload"]
+CMD ["sh", "-c", "python -m django migrate --noinput && exec gunicorn backend.wsgi:application --bind 0.0.0.0:8000 --threads 4 --preload"]

@@ -121,3 +121,56 @@ main { min-inline-size: 0; inline-size: 100%; max-inline-size: 100rem; margin-in
   .symbol-button { gap: .28rem; font-size: .84rem; }
   .symbol-mark { inline-size: 1.45rem; block-size: 1.45rem; }
 }
+
+.intelligence-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr); gap: 1rem; align-items: start; scroll-margin-block: 1rem; }
+.evidence-list { padding: .8rem 1rem 1rem; }
+.analysis-note { color: var(--muted); font-size: .86rem; margin: 0 0 .75rem; }
+.evidence-card { border: 1px solid var(--line); border-radius: .65rem; margin-block: .5rem; }
+.evidence-card summary, .market-disclosure > summary, .price-history > summary { cursor: pointer; color: var(--dark); font-weight: 700; }
+.evidence-card summary { padding: .75rem .85rem; }
+.evidence-card summary > span, .evidence-date { margin-inline-start: .65rem; color: var(--muted); font-size: .76rem; font-weight: 550; }
+.evidence-card[open] summary { background: #eaf5ee; border-radius: .6rem .6rem 0 0; }
+.evidence-body { padding: .75rem .85rem 1rem; font-size: .85rem; }
+.evidence-body h3 { margin: .55rem 0 .2rem; font-size: .9rem; }
+.evidence-body p { margin: .25rem 0 .7rem; color: var(--muted); }
+.evidence-body .source-list { padding: 0; }
+.evidence-link, .price-history a { color: var(--green); }
+.readiness-list { margin: 0; padding: 0 1rem; }
+.readiness-list > div { padding-block: .75rem; }
+.readiness-list > div + div { border-block-start: 1px solid var(--line); }
+.readiness-list dt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem; font-weight: 700; font-size: .86rem; }
+.readiness-list dd { margin: .35rem 0 0; color: var(--muted); font-size: .8rem; }
+.readiness-code { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .15rem .4rem; border-radius: .35rem; background: #fff3da; color: #694c17; font-size: .72rem; }
+.readiness-code bdi { font-size: .66rem; }
+.market-disclosure { margin-block-start: 1.25rem; scroll-margin-block: 1rem; }
+.market-disclosure > summary { border: 1px solid var(--line); background: white; border-radius: .7rem; padding: .8rem 1rem; }
+.market-disclosure > summary bdi { margin-inline-start: .45rem; color: var(--muted); font-size: .75rem; }
+.market-disclosure .market-grid { margin-block-start: .85rem; }
+.price-history { margin: .3rem 1.05rem 1rem; font-size: .8rem; }
+.price-history > summary { border-block-start: 1px solid var(--line); padding-block-start: .65rem; }
+.history-scroll { overflow: auto; margin-block: .5rem; max-block-size: 19rem; }
+.history-table { border-collapse: collapse; inline-size: 100%; text-align: start; white-space: nowrap; }
+.history-table th, .history-table td { text-align: start; border-block-end: 1px solid var(--line); padding: .35rem .4rem; }
+.history-table thead th { position: sticky; inset-block-start: 0; background: #edf4ef; }
+
+@media (max-width: 1030px) {
+  .intelligence-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+#trading-recommendations { scroll-margin-block: 1rem; }
+.trading-content { padding: .8rem 1rem 1rem; font-size: .88rem; }
+.trading-content > p { color: var(--muted); margin: 0 0 .75rem; }
+.decision-filters { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .7rem; }
+.decision-filter { border: 1px solid var(--line); background: white; color: var(--dark); border-radius: .45rem; padding: .35rem .65rem; }
+.decision-filter[aria-pressed=true] { border-color: #9cc7b1; background: #e3f3e9; font-weight: 750; }
+.decision-filter small { color: var(--muted); margin-inline-start: .2rem; }
+.trade-readiness { margin-block-start: .65rem; border-block-start: 1px solid var(--line); padding-block-start: .6rem; }
+.trade-readiness summary { cursor: pointer; font-weight: 700; }
+.plan-fields, .paper-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .55rem; margin-block: .65rem; }
+.plan-fields div { padding: .35rem .55rem; background: #f3f6f4; border-radius: .35rem; }
+.plan-fields dt { color: var(--muted); }
+.plan-fields dd { margin: 0; font-weight: 650; }
+.paper-form label { display: flex; flex-direction: column; gap: .2rem; }
+.paper-form input, .paper-form select { min-inline-size: 0; inline-size: 100%; padding: .38rem; border: 1px solid #aac2b8; border-radius: .35rem; font: inherit; background: white; color: inherit; }
+.paper-form button { align-self: end; justify-content: center; }
+.trading-summary { margin-block-start: 1.25rem; }
