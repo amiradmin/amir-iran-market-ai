@@ -89,3 +89,11 @@ On December 13, 2026, direct TSETMC Identity requests were matched to all five c
 Direct verification in the development environment confirmed the `GetClosingPriceDailyList/{insCode}/120` route for all five configured instruments. In the first local collection the validator retained 116 rows for عیار, 120 for اطلس, 120 for آوند, 115 for خودرو, and 120 for توان. Existing 30-row snapshots were preserved. Additional coverage is granted only for rows that pass the existing identity, date, activity, and OHLC validation. The feature layer further truncates its warmup window at the first missing or mismatched previous-close reference when walking backwards.
 
 No complete session calendar, timestamped executable quotes, or genuine intraday bar feed is verified. Dates with no retained observation do not establish a holiday or suspension. Prices remain in the native source scale until IRR or TOMAN denomination is confirmed.
+
+## Market-wide watch
+
+The expandable Market Data panel reads the market-wide TSETMC `GetMarketWatch` response without paper-type restrictions. Scope means all unique named instrument IDs in this response, including derivative listings. It does not establish a complete exchange register or an eligible trading universe.
+
+The market-wide response uses `lva` and `lvc` for names, `pdv` and `pcl` for last and closing prices, `py` for the provider's previous price reference, and `qtj` and `ztt` for volume and trade count. Sample responses returned valid compact fields alongside zero-valued long-form fields. Relative change uses last price divided by the positive reference minus one. For rows without reported trades, price and change are omitted. We preserve provider instrument IDs as strings and display raw quote scale and instrument-native quantity. The observed response supplied zero dates, so no market session date is inferred.
+
+The proxy shares an in-memory snapshot for 60 seconds. It labels a failed refresh with retained data as stale for up to 15 minutes. The retrieval clock and response digest describe the fetched payload. Retrieval does not verify each quote's freshness or execution feasibility. This feed is for monitoring, and the decision engine still uses its separately verified universe and historical inputs.

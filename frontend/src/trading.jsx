@@ -92,15 +92,38 @@ function TechnicalCoverage({ coverage, symbol }) {
   );
 }
 
+function entryIndicator(row) {
+  if (row.status === 'BUY' && row.readiness === 'READY') return ['ready', 'آمادهٔ ورود'];
+  if (row.status === 'AVOID') return ['blocked', 'ورود نامناسب'];
+  if (row.status === 'INSUFFICIENT_DATA') return ['unknown', 'دادهٔ کافی نیست'];
+  if (row.status === 'SELL' || row.status === 'HOLD') return ['unknown', 'مدیریت موقعیت'];
+  return ['pending', 'هنوز آمادهٔ ورود نیست'];
+}
+
+function evidenceIndicator(features) {
+  const { relative_volume: volume, momentum } = features;
+  if (volume == null) return ['unknown', 'حجم نسبی نامشخص'];
+  if (volume <= 1) return ['unknown', 'حجم بالاتر از میانگین نیست'];
+  if (momentum == null) return ['partial', 'حجم بالا · تغییر پایانی نامشخص'];
+  if (momentum <= 0) return ['partial', 'حجم بالا · بدون رشد پایانی'];
+  return ['aligned', 'حجم بالا و رشد پایانی'];
+}
+
 function DecisionPlan({ row }) {
   const plan = row.plan;
   const found = row.strategies.filter((item) => item.status === 'DETECTED');
+  const [entryTone, entryLabel] = entryIndicator(row);
+  const [evidenceTone, evidenceLabel] = evidenceIndicator(row.features);
   return (
-    <PersistentDetails preference={`plan:${row.symbol}`} className="evidence-card">
+    <PersistentDetails preference={`plan:${row.symbol}`} className={`evidence-card decision-card decision-card--${entryTone}`}>
       <summary>
         <strong>{row.symbol}</strong>
         <span>{classifications[row.classification?.type] ?? 'نوع دارایی نامشخص'}</span>
         <span>{row.paper_quantity ? `دارایی آزمایشی: ${numerical.format(row.paper_quantity)}` : 'بدون دارایی آزمایشی'}</span>
+        <span className="decision-indicators">
+          <span className={`decision-badge decision-badge--${evidenceTone}`}>{evidenceLabel}</span>
+          <span className={`decision-badge decision-badge--${entryTone}`}>{entryLabel}</span>
+        </span>
       </summary>
       <div className="evidence-body">
         <h3>طرح معامله و زمان‌بندی</h3>
@@ -297,6 +320,7 @@ export function TradingDashboard({ refresh }) {
               <button key={key} type="button" className="decision-filter" aria-pressed={key === filter} onClick={() => setFilter(key)}>{label} <small>{report ? numerical.format(rows.filter((row) => row.status === key).length) : '—'}</small></button>
             ))}
           </div>
+          <p className="decision-color-guide"><span className="decision-badge decision-badge--aligned">آبی: شواهد هم‌سو</span> <span className="decision-badge decision-badge--pending">کهربایی: در انتظار تأیید ورود</span> <span className="decision-badge decision-badge--ready">سبز: ورود تأییدشده</span> <span>احتمال موفقیت: نامشخص</span></p>
           <div aria-live="polite">
             {report === undefined && <p>در حال بررسی داده‌ها و راهبردها…</p>}
             {report === null && <p>نتایج در دسترس نیست. <bdi dir="ltr">INSUFFICIENT_DATA</bdi></p>}

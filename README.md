@@ -27,6 +27,7 @@ Open [the dashboard](http://127.0.0.1:5173). If you alter the published ports in
 | `GET http://127.0.0.1:8000/api/health` | Django liveness |
 | `GET http://127.0.0.1:8000/api/health/db` | Executes a database query and requires the TimescaleDB extension. Returns HTTP 503 on failure. |
 | `GET http://127.0.0.1:8000/api/watchlist` | Configured ticker labels |
+| `GET http://127.0.0.1:8000/api/market/watch` | TSETMC market-wide snapshot with search, flow filter, sort, and pagination |
 | `GET http://127.0.0.1:8000/api/trading/recommendations` | Ownership-aware research states, daily coverage, and technical features. Pass `?trading_mode=INTRADAY` for the separate intraday readiness response. |
 | `GET http://127.0.0.1:8000/api/trading/signals` | Prospective research signals, lifecycle history, and linked paper outcomes |
 | `GET/POST http://127.0.0.1:8000/api/trading/paper-portfolio` | Read the local paper book or record a manual paper fill. POST requires a CSRF token. |

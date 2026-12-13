@@ -11,6 +11,7 @@ urlpatterns = [
     path("api/trading/paper-portfolio", trading_views.paper_portfolio),
     path("api/intelligence", views.intelligence),
     path("api/health/db", views.database_health),
+    path("api/market/watch", views.market_watch),
     path("api/watchlist", views.watchlist),
     path("api/watchlist/market-data", views.watchlist_market_data),
 ]

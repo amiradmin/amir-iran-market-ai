@@ -91,3 +91,27 @@ def intelligence(request: HttpRequest) -> JsonResponse:
         "decision": "NOT_READY",
         "historical_evaluation": "INSUFFICIENT_DATA",
     })
+
+
+@require_GET
+@never_cache
+def market_watch(request: HttpRequest) -> JsonResponse:
+    from backend.market_watch import market_snapshot, page_snapshot
+
+    query = request.GET.get("q", "")
+    sort = request.GET.get("sort", "trades")
+    try:
+        page = int(request.GET.get("page", "1"))
+        flow = int(request.GET["flow"]) if "flow" in request.GET else None
+    except ValueError:
+        return JsonResponse({"error": "INVALID_MARKET_FILTER"}, status=400)
+    if not 1 <= page <= 10000 or len(query) > 100 or sort not in ("trades", "symbol"):
+        return JsonResponse({"error": "INVALID_MARKET_FILTER"}, status=400)
+
+    snapshot, status = market_snapshot()
+    if snapshot is None:
+        return JsonResponse({"status": status}, status=503)
+    return JsonResponse({
+        "status": status,
+        **page_snapshot(snapshot, query=query, flow=flow, sort=sort, page=page),
+    })

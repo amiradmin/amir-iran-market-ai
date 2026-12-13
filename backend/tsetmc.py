@@ -14,7 +14,7 @@ MAX_RESPONSE_BYTES = 64 * 1024
 HISTORY_REQUEST_ROWS = 120
 
 
-def _quantity(value: object) -> int | None:
+def parse_quantity(value: object) -> int | None:
     if type(value) is int and 0 <= value <= 2**53 - 1:
         return value
     if type(value) is Decimal and not value.is_finite():
@@ -40,20 +40,14 @@ def _traded_sessions(payload: object, ins_code: str, today: date) -> list:
         except ValueError:
             continue
 
-        volume = _quantity(row.get("qTotTran5J"))
-        trades = _quantity(row.get("zTotTran"))
+        volume = parse_quantity(row.get("qTotTran5J"))
+        trades = parse_quantity(row.get("zTotTran"))
         if session_date >= today or not volume or not trades:
             continue
 
-        raw_time = row.get("hEven")
-        source_time = None
-        if type(raw_time) is int and 0 < raw_time <= 235959:
-            candidate = f"{raw_time:06d}"
-            if int(candidate[2:4]) < 60 and int(candidate[4:]) < 60:
-                source_time = f"{candidate[:2]}:{candidate[2:4]}:{candidate[4:]}"
         sessions.append((row, {
             "session_date": session_date.isoformat(),
-            "source_time": source_time,
+            "source_time": source_clock(row.get("hEven")),
             "volume": volume,
             "trade_count": trades,
         }))
@@ -70,7 +64,7 @@ def latest_session(payload: object, ins_code: str, today: date) -> dict | None:
     )
 
 
-def _price(value: object) -> Decimal | None:
+def parse_price(value: object) -> Decimal | None:
     if type(value) not in (int, float, Decimal):
         return None
     price = Decimal(str(value))
@@ -91,11 +85,11 @@ def historical_bars(payload: object, ins_code: str, today: date) -> list[dict]:
         seen_dates.add(day)
 
         opening, high, low, closing = (
-            _price(raw.get(field)) for field in ("priceFirst", "priceMax", "priceMin", "pClosing")
+            parse_price(raw.get(field)) for field in ("priceFirst", "priceMax", "priceMin", "pClosing")
         )
         if None in (opening, high, low, closing) or not (low <= opening <= high and low <= closing <= high):
             continue
-        previous = _price(raw.get("priceYesterday"))
+        previous = parse_price(raw.get("priceYesterday"))
         by_date[day] = {
             **session,
             "source_date_raw": raw["dEven"],
@@ -170,3 +164,12 @@ def fetch_session(symbol: str, instrument: dict | None, today: date) -> dict:
         "volume_unit": instrument["volume_unit"],
         **session,
     }
+
+
+def source_clock(raw_time: object) -> str | None:
+    if type(raw_time) is not int or not 0 < raw_time <= 235959:
+        return None
+    clock = f"{raw_time:06d}"
+    if int(clock[2:4]) >= 60 or int(clock[4:]) >= 60:
+        return None
+    return f"{clock[:2]}:{clock[2:4]}:{clock[4:]}"

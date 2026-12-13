@@ -5,6 +5,7 @@ import { Intelligence, PriceHistory } from './intelligence';
 import { formatPersianDate, formatPersianUtcTimestamp } from './dates';
 import { TradingDashboard } from './trading';
 import { usePreference } from './preferences';
+import { MarketWatch } from './market-watch';
 import './style.css';
 
 const healthLabels = {
@@ -237,6 +238,7 @@ function Dashboard() {
             if (event.currentTarget.open !== showMarket) setShowMarket(event.currentTarget.open);
           }}>
             <summary>داده‌های بازار <bdi dir="ltr">TSETMC</bdi></summary>
+            {showMarket && <MarketWatch />}
             <div className="market-grid">
               <section id="watchlist" className="panel watchlist-panel" aria-labelledby="market-heading" aria-busy={showMarket && marketRows === undefined}>
                 <div className="panel-heading"><h2 id="market-heading">فعالیت معاملات</h2></div>
