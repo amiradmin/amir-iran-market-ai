@@ -52,6 +52,14 @@ A successful collection requests up to 120 recent TSETMC rows per watchlist symb
 docker compose exec backend python -m django scan_trading
 ```
 
+To supply the market-wide research scanner with date-checked daily history, run this after collecting the per-instrument snapshots:
+
+```sh
+docker compose exec backend python -m django collect_market_scan_history
+```
+
+Open [the market scanner](http://127.0.0.1:5173/?trading_mode=SWING#market-scanner). It lists eligible instrument identities from the TSETMC market snapshot, reads the saved bulk sessions, and explains missing evidence. The read-only `/api/trading/market-scanner` endpoint accepts `q`, `status`, and `page`. The separate prospective signal command retains its existing curated scope.
+
 Run the scan after collection. It records experimental WATCH hypotheses prospectively against their exact source snapshot and keeps the original creation times. Repeating the scan for the same instrument, rule version, and session does not create duplicates. Refresh the Persian dashboard to see the observations and signal history.
 
 The local paper portfolio accepts manually supplied requested and filled quantities, explicit IRR prices and fees, and an optional link to a research signal. Use zero filled quantity to record an unsuccessful attempt. Partial fills affect holdings only by their recorded filled quantity. Open holdings, cost-basis exposure, and realized net results remain separate from market forecasts. There is no brokerage connection or automatic order placement.

@@ -157,3 +157,25 @@ def _post_fill(request: HttpRequest) -> JsonResponse:
     except (ValueError, KeyError, TypeError, AttributeError, InvalidOperation, RequestDataTooBig):
         return JsonResponse({"error": "INVALID_PAPER_FILL"}, status=400)
     return JsonResponse(_fill_record(fill), status=201 if created else 200)
+
+
+@require_GET
+@never_cache
+def market_scanner(request: HttpRequest) -> JsonResponse:
+    from backend.market_scanner import scan_market
+    from backend.market_watch import market_snapshot
+
+    query = request.GET.get("q", "")
+    status = request.GET.get("status", "")
+    try:
+        page = int(request.GET.get("page", "1"))
+    except ValueError:
+        return JsonResponse({"error": "INVALID_SCANNER_FILTER"}, status=400)
+    if len(query) > 100 or not 1 <= page <= 10000 or status not in (
+        "", "BUY", "WATCH", "WAIT", "INSUFFICIENT_DATA", "AVOID",
+    ):
+        return JsonResponse({"error": "INVALID_SCANNER_FILTER"}, status=400)
+    snapshot, market_status = market_snapshot()
+    if snapshot is None:
+        return JsonResponse({"market_status": market_status, "readiness": "INSUFFICIENT_DATA"}, status=503)
+    return JsonResponse(scan_market(snapshot, market_status, timezone.now(), query, status, page))

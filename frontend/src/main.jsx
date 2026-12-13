@@ -191,6 +191,7 @@ function Dashboard() {
           </div>
           <nav aria-label="بخش‌های داشبورد">
             <a href="#trading-recommendations"><span aria-hidden="true">◉</span> پیشنهادهای معاملاتی</a>
+            <a href="?trading_mode=SWING#market-scanner"><span aria-hidden="true">⌕</span> اسکن فرصت‌ها</a>
             <a href="#intelligence"><span aria-hidden="true">◇</span> شواهد بازار</a>
             <a href="#market-data" onClick={() => setShowMarket(true)}><span aria-hidden="true">▦</span> داده‌های بازار</a>
             <a href="#system"><span aria-hidden="true">◉</span> وضعیت سامانه</a>

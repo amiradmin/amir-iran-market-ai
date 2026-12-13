@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { formatPersianDate, formatPersianUtcTimestamp } from './dates';
 import { PersistentDetails, usePreference } from './preferences';
+import { entryIndicator, evidenceIndicator } from './entry-indicators';
+import { MarketScanner } from './market-scanner';
 
 const labels = {
   BUY: 'فرصت‌های خرید', HOLD: 'موقعیت‌های نگهداری', SELL: 'موقعیت‌های فروش',
@@ -90,23 +92,6 @@ function TechnicalCoverage({ coverage, symbol }) {
       {coverage.source_url && <a className="evidence-link" href={coverage.source_url}>منبع <bdi dir="ltr">TSETMC ↗</bdi></a>}
     </PersistentDetails>
   );
-}
-
-function entryIndicator(row) {
-  if (row.status === 'BUY' && row.readiness === 'READY') return ['ready', 'آمادهٔ ورود'];
-  if (row.status === 'AVOID') return ['blocked', 'ورود نامناسب'];
-  if (row.status === 'INSUFFICIENT_DATA') return ['unknown', 'دادهٔ کافی نیست'];
-  if (row.status === 'SELL' || row.status === 'HOLD') return ['unknown', 'مدیریت موقعیت'];
-  return ['pending', 'هنوز آمادهٔ ورود نیست'];
-}
-
-function evidenceIndicator(features) {
-  const { relative_volume: volume, momentum } = features;
-  if (volume == null) return ['unknown', 'حجم نسبی نامشخص'];
-  if (volume <= 1) return ['unknown', 'حجم بالاتر از میانگین نیست'];
-  if (momentum == null) return ['partial', 'حجم بالا · تغییر پایانی نامشخص'];
-  if (momentum <= 0) return ['partial', 'حجم بالا · بدون رشد پایانی'];
-  return ['aligned', 'حجم بالا و رشد پایانی'];
 }
 
 function DecisionPlan({ row }) {
@@ -344,6 +329,7 @@ export function TradingDashboard({ refresh }) {
           </PersistentDetails>
         </div>
       </section>
+      {mode === 'SWING' && <MarketScanner refresh={refresh} />}
       <PersistentDetails preference="signal-history" className="market-disclosure" id="signal-history">
         <summary>تاریخچهٔ سیگنال‌ها</summary>
         <div className="panel trading-content">

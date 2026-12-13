@@ -7,6 +7,7 @@ from backend import trading_views, views
 urlpatterns = [
     path("api/health", views.health),
     path("api/trading/recommendations", trading_views.recommendations),
+    path("api/trading/market-scanner", trading_views.market_scanner),
     path("api/trading/signals", trading_views.signal_history),
     path("api/trading/paper-portfolio", trading_views.paper_portfolio),
     path("api/intelligence", views.intelligence),

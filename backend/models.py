@@ -82,3 +82,17 @@ class SignalOutcome(models.Model):
     cost_irr = models.DecimalField(max_digits=28, decimal_places=2)
     fees_irr = models.DecimalField(max_digits=28, decimal_places=2)
     execution_assumption = models.CharField(max_length=40)
+
+
+class MarketDailySnapshot(models.Model):
+    """Validated bulk closing records as observed at one retrieval time."""
+
+    session_date = models.DateField()
+    retrieved_at = models.DateTimeField()
+    source_url = models.URLField()
+    response_sha256 = models.CharField(max_length=64)
+    anchor_codes = models.JSONField()
+    bars = models.JSONField()
+
+    class Meta:
+        indexes = [models.Index(fields=["session_date", "-retrieved_at"], name="market_daily_latest_idx")]

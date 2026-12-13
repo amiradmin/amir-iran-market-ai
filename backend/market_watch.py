@@ -66,6 +66,8 @@ def normalize_market_rows(raw_rows: list) -> list[dict]:
             "symbol": symbol.strip().translate(_CHARS),
             "name": item["lvc"].strip() if isinstance(item.get("lvc"), str) else "",
             "flow": item["flow"] if type(item.get("flow")) is int else None,
+            "type_code": item["yVal"] if type(item.get("yVal")) is int else None,
+            "instrument_id": item["insID"] if isinstance(item.get("insID"), str) else None,
             "trade_count": trades,
             "volume": volume,
             "last_price": str(last) if last is not None and trades else None,
