@@ -1,14 +1,15 @@
 :root {
-  font-family: system-ui, sans-serif;
+  font-family: system-ui, Tahoma, sans-serif;
+  line-height: 1.65;
   color: #172a26;
   background: #f1f5f2;
 }
 
-main { max-width: 760px; margin: 8vh auto; padding: 0 1.25rem; }
-h1 { font-size: clamp(2rem, 6vw, 3.5rem); margin-bottom: .4rem; }
-section { padding: 1.25rem; margin-top: 1.5rem; border: 1px solid #ccd9d1; background: white; border-radius: .75rem; }
-h2 { margin-top: 0; font-size: 1.25rem; }
-dl, ul { display: flex; gap: .75rem; flex-wrap: wrap; margin-bottom: 0; padding: 0; }
+main { max-width: 760px; margin-block: 8vh; margin-inline: auto; padding-inline: 1.25rem; }
+h1 { font-size: clamp(2rem, 6vw, 3.5rem); margin-block-end: .4rem; }
+section { padding: 1.25rem; margin-block-start: 1.5rem; border: 1px solid #ccd9d1; background: white; border-radius: .75rem; }
+h2 { margin-block-start: 0; font-size: 1.25rem; }
+dl, ul { display: flex; gap: .75rem; flex-wrap: wrap; margin-block-end: 0; padding: 0; }
 dl > div { flex: 1 1 12rem; }
 dd { margin: .25rem 0 0; font-weight: 650; }
 li { list-style: none; background: #edf4ef; border-radius: .4rem; padding: .5rem .85rem; }
