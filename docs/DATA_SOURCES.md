@@ -1,6 +1,8 @@
 # Data sources
 
-Phase 1.2 tests public TSETMC responses from the development environment. The dashboard continues to serve health and configured symbols. Collection is inactive.
+The dashboard reads historical TSETMC daily data when the page loads. The request retrieves five recent rows per verified instrument and displays the newest dated row with positive trading activity before the current Tehran calendar day. The current calendar day is excluded even after trading ends. No background collection or storage is involved.
+
+The dashboard displays traded quantity (`qTotTran5J`) and number of trades (`zTotTran`). Quantity is in shares for خودرو and fund units for عیار, اطلس, آوند, and توان. The monetary fields are omitted while their currency scale remains provisional. The session date comes from `dEven`, and the source clock comes from `hEven`. The latter is formatted as a clock without assigning a source timezone or claiming it is a publication time. The separate UTC retrieval timestamp records when the copy was received. Missing or invalid source clocks are labeled unknown, and unavailable instruments are shown without placeholder values.
 
 ## Watchlist identity
 

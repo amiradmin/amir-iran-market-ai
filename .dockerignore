@@ -4,3 +4,4 @@
 !backend/requirements.txt
 !config/
 !config/watchlist.json
+!config/tsetmc_instruments.json

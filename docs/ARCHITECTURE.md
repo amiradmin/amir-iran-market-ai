@@ -1,11 +1,11 @@
 # Architecture
 
-The browser requests same-origin API routes from the React and Vite frontend. Vite proxies those requests to FastAPI. The database endpoint opens a short-lived PostgreSQL connection and queries the extension catalog. Liveness is independent of database readiness. The dashboard refreshes its service status every 15 seconds.
+Vite builds the React dashboard during the image build. Nginx serves the compiled assets and proxies same-origin API requests to Django over the Compose network. Gunicorn runs Django, and the database health endpoint uses Django’s PostgreSQL connection to query the TimescaleDB extension catalog. Liveness is independent of database readiness. The dashboard refreshes its service status every 15 seconds.
 
 | Directory | Ownership |
 | --- | --- |
-| `backend/` | FastAPI routes and pure quantitative functions |
-| `frontend/` | React health dashboard and Vite API proxy |
+| `backend/` | Django routes, read-only TSETMC access, and pure quantitative functions |
+| `frontend/` | Persian React dashboard, Vite build, and Nginx API proxy |
 | `collectors/` | Reserved for source adapters and provenance capture |
 | `models/` | Reserved for future forecasting work |
 | `backtesting/` | Reserved for point-in-time historical replay and evaluation |

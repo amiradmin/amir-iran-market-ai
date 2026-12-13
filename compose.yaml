@@ -34,14 +34,12 @@ services:
       retries: 6
   frontend:
     build: ./frontend
-    environment:
-      API_PROXY_TARGET: http://backend:8000
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
     depends_on:
       - backend
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5173/"]
       interval: 10s
       timeout: 5s
       retries: 6

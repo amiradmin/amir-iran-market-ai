@@ -3,5 +3,6 @@ WORKDIR /app
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ backend/
-COPY config/watchlist.json config/watchlist.json
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+COPY config/watchlist.json config/tsetmc_instruments.json config/
+ENV DJANGO_SETTINGS_MODULE=backend.settings
+CMD ["gunicorn", "backend.wsgi:application", "--bind", "0.0.0.0:8000", "--threads", "4", "--preload"]
