@@ -94,6 +94,27 @@ function TechnicalCoverage({ coverage, symbol }) {
   );
 }
 
+const fundProfiles = {gold:'طلا',equity:'سهامی',fixed_income:'درآمد ثابت',leveraged:'اهرمی',index:'شاخصی',sector:'بخشی'};
+const fundInputs = {nav:'ارزش خالص دارایی (NAV)',domestic_gold:'طلای داخلی',exchange_rates:'نرخ ارز',equity_benchmark:'شاخص مرجع سهام',yield_context:'بازده و نرخ مرجع',distributions:'سود توزیعی',leverage_terms:'شرایط اهرم',benchmark:'شاخص مرجع',tracking_difference:'اختلاف بازده با شاخص',equal_weight_benchmark:'شاخص هم‌وزن مرجع',sector_benchmark:'شاخص صنعت',holdings:'ترکیب دارایی‌ها',instrument_identity:'هویت نماد',classification:'تأیید نوع صندوق',technical_history:'تاریخچه پیوسته کافی'};
+
+function FundResearchPanel({ research }) {
+  if (!research) return null;
+  return <section className="market-technical" aria-label="تحلیل اختصاصی صندوق">
+    <h3>تحلیل اختصاصی صندوق · {fundProfiles[research.profile]}</h3>
+    <p className="analysis-note">{research.profile_status === 'VERIFIED_CLASSIFICATION' ? 'نوع کلی صندوق تأیید شده' : 'پروفایل پژوهشی؛ طبقه‌بندی هنوز تأیید نشده'} · {research.identity_status === 'MAPPED' ? 'نماد دارای شناسه' : 'شناسه نامشخص'}</p>
+    <dl className="plan-fields">
+      <div><dt>ارزش خالص دارایی</dt><dd>{research.nav == null ? unavailable : numerical.format(research.nav)}</dd></div>
+      <div><dt>حباب نسبت به NAV</dt><dd>{research.nav_premium == null ? unavailable : percent.format(research.nav_premium)}</dd></div>
+      <div><dt>بازده شاخص مرجع</dt><dd>{research.benchmark_return == null ? unavailable : percent.format(research.benchmark_return)}</dd></div>
+      <div><dt>آمادگی تحلیل تکنیکال</dt><dd>{research.technical_status === 'AVAILABLE' ? 'پنجره پایه موجود' : 'داده ناکافی'}</dd></div>
+      <div><dt>تاریخ مشاهده</dt><dd>{date(research.observation_session)}</dd></div>
+      <div><dt>آمادگی ورود</dt><dd>تأیید نشده</dd></div>
+    </dl>
+    <p>داده‌های تکمیلی لازم: {research.missing_inputs.map(key => fundInputs[key] ?? key).join('، ')}.</p>
+    <p className="analysis-note">حباب و ارزش‌گذاری از قیمت تاریخی به تنهایی قابل محاسبه نیستند. امتیاز سهام به صندوق‌ها تعمیم داده نمی‌شود.</p>
+  </section>;
+}
+
 function DecisionPlan({ row }) {
   const plan = row.plan;
   const found = row.strategies.filter((item) => item.status === 'DETECTED');
@@ -134,6 +155,7 @@ function DecisionPlan({ row }) {
         {row.instrument_requirements.length > 0 && <p>دادهٔ تکمیلی لازم برای این نوع دارایی: {row.instrument_requirements.map((key) => analyticalInputs[key]).join('، ')}.</p>}
         <h3>محدودیت‌های اجرای بررسی‌نشده</h3>
         <p>{plan.execution_restrictions.map((key) => restrictions[key]).join('، ')}. اجرای حد زیان یا هدف تضمین نمی‌شود.</p>
+        <FundResearchPanel research={row.fund_research} />
         <TechnicalCoverage coverage={row.coverage} symbol={row.symbol} />
         <PersistentDetails preference={`rules:${row.symbol}`}><summary>مشاهدات و وضعیت راهبردها</summary>
           <dl className="plan-fields">
@@ -296,6 +318,7 @@ function DecisionCockpit({ report, loading, mode }) {
               <p>{detected.map(item => strategies[item.strategy] ?? item.strategy).join('، ') || 'شرط پژوهشی تأیید نشده است.'}</p>
               <dl className="plan-fields">{fields.map(([key, title]) => <div key={key}><dt>{title}</dt><dd>{formatField(plan?.[key])}</dd></div>)}<div><dt>احتمال موفقیت</dt><dd>اعتبارسنجی نشده</dd></div></dl>
               <p className="cockpit-disclaimer">شواهد مخالف: {(plan?.contradicting_evidence ?? []).map(key => strategies[key] ?? key).join('، ') || 'شاهد مخالف ثبت نشده؛ به معنی نبود ریسک نیست.'}</p>
+              <FundResearchPanel research={selected.fund_research} />
               <p className="cockpit-status">ورود یا خروج قابل اجرا تأیید نشده است.</p>
             </> : <p className="cockpit-disclaimer">برای مشاهده شواهد، نمادی را انتخاب کنید.</p>}
             <div className="cockpit-actions">{mode === "SWING" && <a className="refresh-button" href="#market-scanner">فرصت‌های منتخب کل بازار</a>}<a className="refresh-button" href="#trading-title">بررسی کامل پیشنهادها</a><a className="refresh-button" href="https://d.easytrader.ir/" target="_blank" rel="noopener noreferrer">EasyTrader ↗</a></div>
