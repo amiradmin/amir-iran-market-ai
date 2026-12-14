@@ -17,7 +17,8 @@ from backend.intelligence import VOLUME_LOOKBACK
 from backend.market_watch import Snapshot, search_text
 from backend.models import MarketDailySnapshot
 from backend.strategies import TREND_WINDOW
-from backend.swing_features import continuous_suffix
+from backend.swing_features import continuous_suffix, technical_features, FEATURE_PERIODS
+from statistics import median
 
 PAGE_SIZE = 30
 MARKET_HISTORY_WINDOW = 120
@@ -46,6 +47,15 @@ def research_row(market_row: dict, classification: dict, bars: list[dict], quant
     plan = observation["plan"]
     suffix = continuous_suffix(bars)
     continuous_count = len(suffix)
+    technical = technical_features(suffix)
+    # Prior 20 sessions only: avoid including the evaluated close in its reference levels.
+    prior = suffix[-21:-1] if continuous_count >= 21 else []
+    close = Decimal(suffix[-1]['close']) if suffix else None
+    technical.update({
+        'prior20_support_distance': float(close / min(Decimal(b['low']) for b in prior) - 1) if prior else None,
+        'prior20_resistance_distance': float(close / max(Decimal(b['high']) for b in prior) - 1) if prior else None,
+        'median_trade_count20': median([b['trade_count'] for b in bars[-20:]]) if len(bars) >= 20 else None,
+    })
     trend_points = []
     if continuous_count >= TREND_WINDOW:
         window = suffix[-TREND_WINDOW:]
@@ -82,6 +92,8 @@ def research_row(market_row: dict, classification: dict, bars: list[dict], quant
         "trend_status": "AVAILABLE" if continuous_count >= TREND_WINDOW else "INSUFFICIENT_DATA",
         "entry_diagnostics": observation["entry_diagnostics"],
         "trend_points": trend_points, "missing_confirmations": blockers,
+        "technical": technical,
+        "technical_status": {name: "AVAILABLE" if value is not None else "INSUFFICIENT_DATA" for name, value in technical.items()},
     }
 
 
@@ -153,5 +165,6 @@ def scan_market(snapshot: Snapshot, market_status: str, as_of: datetime, query: 
             "valid_window": sum(row["accepted_sessions"] >= TREND_WINDOW for row in rows),
             "continuous_window": sum(row["trend_status"] == "AVAILABLE" for row in rows),
         },
+        "technical_coverage": {name: sum(row["technical"].get(name) is not None for row in rows) for name in (*FEATURE_PERIODS, "prior20_support_distance", "prior20_resistance_distance", "median_trade_count20")},
         "ready_entries": 0, "opportunity_score": {"status": "NOT_READY", "value": None},
     }
