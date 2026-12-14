@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from http.client import HTTPException
@@ -12,6 +13,8 @@ from urllib.request import Request, urlopen
 DAILY_LIST = "https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceDailyList"
 MAX_RESPONSE_BYTES = 64 * 1024
 HISTORY_REQUEST_ROWS = 120
+DAILY_SOCKET_TIMEOUT = 30
+logger = logging.getLogger(__name__)
 
 
 def parse_quantity(value: object) -> int | None:
@@ -107,13 +110,18 @@ def _fetch_daily(ins_code: str, limit: int) -> tuple[str, bytes] | None:
     url = f"{DAILY_LIST}/{ins_code}/{limit}"
     request = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
     try:
-        with urlopen(request, timeout=6) as response:
+        with urlopen(request, timeout=DAILY_SOCKET_TIMEOUT) as response:
             if response.headers.get_content_type() != "application/json":
+                logger.warning("TSETMC non-JSON response: instrument=%s limit=%s", ins_code, limit)
                 return None
             body = response.read(MAX_RESPONSE_BYTES + 1)
-    except (OSError, HTTPException):
+    except (OSError, HTTPException) as exc:
+        logger.warning("TSETMC request failed: instrument=%s limit=%s error=%s", ins_code, limit, exc)
         return None
-    return (url, body) if len(body) <= MAX_RESPONSE_BYTES else None
+    if len(body) > MAX_RESPONSE_BYTES:
+        logger.warning("TSETMC response exceeded byte limit: instrument=%s limit=%s", ins_code, limit)
+        return None
+    return url, body
 
 
 def fetch_history(instrument: dict, today: date) -> dict | None:
@@ -125,9 +133,11 @@ def fetch_history(instrument: dict, today: date) -> dict | None:
     try:
         payload = json.loads(body, parse_float=Decimal)
         bars = historical_bars(payload, instrument["ins_code"], today)
-    except ValueError:
+    except ValueError as exc:
+        logger.warning("TSETMC invalid history JSON: instrument=%s error=%s", instrument["ins_code"], exc)
         return None
     if not bars:
+        logger.warning("TSETMC no validated historical bars: instrument=%s", instrument["ins_code"])
         return None
     return {
         "source_url": url,
