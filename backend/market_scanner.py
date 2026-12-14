@@ -140,6 +140,49 @@ def scan_market(snapshot: Snapshot, market_status: str, as_of: datetime, query: 
         finding = research_row(row, kind, bars, quantities.get(code, 0), retrieved, as_of, latest_day, market_status)
         rows.append(finding)
 
+    # Experimental triage, not a probability or executable recommendation.
+    from bisect import bisect_right
+    activity = sorted(row["technical"]["median_trade_count20"] for row in rows
+                      if row["classification"] == "equity" and row["technical"]["median_trade_count20"] is not None)
+    screen_counts = Counter()
+    shortlist = []
+    for row in rows:
+        t = row["technical"]
+        rsi, atr, adx, ema, volume, trades = (t["rsi14"], t["atr14_fraction"], t["adx14"],
+                                             t["ema20_distance"], row["features"]["relative_volume"],
+                                             t["median_trade_count20"])
+        blockers = []
+        if row["classification"] != "equity":
+            blockers.append("equity_only")
+        if row["status"] != "WATCH":
+            blockers.append("not_watch")
+        if market_status != "OBSERVED" or not latest_day or row["observation_session"] != latest_day:
+            blockers.append("latest_session")
+        if row["trend_continuous_sessions"] < 34 or any(v is None for v in (rsi, atr, adx, ema, volume, trades)):
+            blockers.append("technical_history")
+        percentile = bisect_right(activity, trades) / len(activity) if activity and trades is not None and row["classification"] == "equity" else None
+        if not blockers:
+            for condition, reason in ((0.01 <= atr <= 0.06, "atr_range"), (35 <= rsi <= 75, "rsi_range"),
+                                      (adx >= 20, "adx_min"), (volume >= 1.2, "relative_volume"),
+                                      (0 <= ema <= 0.08, "ema_distance"), (percentile is not None and percentile >= 0.5, "activity_percentile")):
+                if not condition:
+                    blockers.append(reason)
+        screen_counts.update(blockers)
+        row["research_screen"] = {"status": "EXCLUDED" if blockers else "PASSED", "reasons": blockers,
+                                  "activity_percentile": percentile, "score": None}
+        if blockers:
+            continue
+        parts = {
+            "trend": 20 * min(adx / 50, 1),
+            "momentum": 20 * max(0, 1 - abs(rsi - 60) / 30),
+            "volume": 20 * min(volume / 3, 1),
+            "activity": 15 * percentile,
+            "volatility": 10 * max(0, 1 - abs(atr - 0.03) / 0.03),
+            "price_location": 15 * (1 - ema / 0.08),
+        }
+        row["research_screen"].update(score=round(sum(parts.values()), 2), components={k: round(v, 2) for k, v in parts.items()})
+        shortlist.append(row)
+    shortlist.sort(key=lambda row: (-row["research_screen"]["score"], row["symbol"], row["ins_code"]))
     counts = Counter(row["status"] for row in rows)
     matches = [
         row for row in rows
@@ -166,5 +209,6 @@ def scan_market(snapshot: Snapshot, market_status: str, as_of: datetime, query: 
             "continuous_window": sum(row["trend_status"] == "AVAILABLE" for row in rows),
         },
         "technical_coverage": {name: sum(row["technical"].get(name) is not None for row in rows) for name in (*FEATURE_PERIODS, "prior20_support_distance", "prior20_resistance_distance", "median_trade_count20")},
+        "research_screening": {"version": "equity_trend_research_v1", "status": "EXPERIMENTAL", "passed": len(shortlist), "blocker_counts": dict(screen_counts), "top_candidates": shortlist[:20]},
         "ready_entries": 0, "opportunity_score": {"status": "NOT_READY", "value": None},
     }
