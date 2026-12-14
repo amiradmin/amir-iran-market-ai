@@ -82,6 +82,19 @@ function TechnicalCoverageOverview({ report }) {
   </PersistentDetails>;
 }
 
+function ResearchShortlist({ report, onSelect }) {
+  const screen = report.research_screening;
+  if (!screen) return null;
+  return <section id="market-research-shortlist" className="market-technical" aria-labelledby="market-research-title">
+    <h3 id="market-research-title">فرصت‌های پژوهشی منتخب کل بازار</h3>
+    <p className="analysis-note">غربال آزمایشی سهام: {counts.format(screen.passed)} نماد از {counts.format(report.eligible_instruments)} نماد واجد شرایط. امتیاز ۰ تا ۱۰۰ فقط اولویت بررسی است، نه احتمال سود یا سیگنال خرید.</p>
+    <div className="coverage-scroll"><table className="cockpit-table"><thead><tr>{['نماد','امتیاز پژوهشی','RSI','ATR','حجم نسبی','وضعیت'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+    <tbody>{screen.top_candidates.map(row => <tr key={row.ins_code}><th scope="row"><button type="button" className="cockpit-symbol" onClick={() => onSelect(row.symbol)}>{row.symbol}</button></th><td>{technicalNumber.format(row.research_screen.score)}</td><td>{technicalNumber.format(row.technical.rsi14)}</td><td>{pct.format(row.technical.atr14_fraction)}</td><td>{technicalNumber.format(row.features.relative_volume)}</td><td>نیازمند تأیید</td></tr>)}</tbody></table></div>
+    {!screen.top_candidates.length && <p>هیچ نمادی از همه فیلترهای پژوهشی عبور نکرده است.</p>}
+    <p className="analysis-note">شرایط اولیه: ۳۴ جلسه پیوسته، RSI بین ۳۵ و ۷۵، ATR بین ۱ و ۶ درصد، ADX حداقل ۲۰، حجم نسبی حداقل ۱٫۲، فاصله بالای EMA20 حداکثر ۸ درصد و فعالیت معاملاتی در نیمه بالای سهام. نقدشوندگی اجرایی و سودآوری تأیید نشده است.</p>
+  </section>;
+}
+
 function CoverageOverview({ report }) {
   const sessions = report.session_coverage;
   const labels = sessions.map((item) => formatPersianDate(item.date));
@@ -182,6 +195,7 @@ export function MarketScanner({ refresh }) {
           </dl>
           <CoverageOverview report={result} />
           <TechnicalCoverageOverview report={result} />
+          <ResearchShortlist report={result} onSelect={symbol => { setResult(undefined); setPage(1); setStatus(''); setQuery(symbol); }} />
           <p className="analysis-note">
             {counts.format(result.unclassified_or_excluded)} از {counts.format(result.market_instruments)} نماد دریافتی خارج از دامنه یا نیازمند تأیید نوع ابزارند.
             {result.latest_observed_session && <> آخرین جلسهٔ دارای داده: <bdi>{formatPersianDate(result.latest_observed_session)}</bdi>.</>}
