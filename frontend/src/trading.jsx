@@ -103,7 +103,15 @@ function FundResearchPanel({ research }) {
     <h3>تحلیل اختصاصی صندوق · {fundProfiles[research.profile]}</h3>
     <p className="analysis-note">{research.profile_status === 'VERIFIED_CLASSIFICATION' ? 'نوع کلی صندوق تأیید شده' : 'پروفایل پژوهشی؛ طبقه‌بندی هنوز تأیید نشده'} · {research.identity_status === 'MAPPED' ? 'نماد دارای شناسه' : 'شناسه نامشخص'}</p>
     <dl className="plan-fields">
-      <div><dt>ارزش خالص دارایی</dt><dd>{research.nav == null ? unavailable : numerical.format(research.nav)}</dd></div>
+      <div><dt>ارزش خالص دارایی تأییدشده</dt><dd>{research.nav == null ? unavailable : numerical.format(research.nav)}</dd></div>
+      {research.provider_nav && <>
+        <div><dt>ارزش ابطال گزارش‌شده</dt><dd>{numerical.format(Number(research.provider_nav.redemption))}</dd></div>
+        <div><dt>ارزش صدور گزارش‌شده</dt><dd>{numerical.format(Number(research.provider_nav.subscription))}</dd></div>
+        <div><dt>اختلاف صدور و ابطال</dt><dd>{percent.format(research.provider_nav.subscription_difference)}</dd></div>
+        <div><dt>تاریخ ارزش‌گذاری منبع</dt><dd>{date(research.provider_nav.session_date)} · <bdi>{research.provider_nav.source_clock}</bdi></dd></div>
+        <div><dt>زمان دریافت (UTC)</dt><dd>{utc(research.provider_nav.retrieved_at_utc)}</dd></div>
+        <div><dt>وضعیت ارزش‌گذاری</dt><dd>مشاهده شده؛ واحد و تازگی تأیید نشده</dd><small><a href={research.provider_nav.source_url}>منبع TSETMC</a></small></div>
+      </>}
       <div><dt>حباب نسبت به NAV</dt><dd>{research.nav_premium == null ? unavailable : percent.format(research.nav_premium)}</dd></div>
       <div><dt>بازده شاخص مرجع</dt><dd>{research.benchmark_return == null ? unavailable : percent.format(research.benchmark_return)}</dd></div>
       <div><dt>آمادگی تحلیل تکنیکال</dt><dd>{research.technical_status === 'AVAILABLE' ? 'پنجره پایه موجود' : 'داده ناکافی'}</dd></div>
