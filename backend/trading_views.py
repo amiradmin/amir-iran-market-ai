@@ -17,6 +17,7 @@ from backend.models import DailyHistorySnapshot, PaperFill, SignalOutcome, Tradi
 from backend.paper_accounting import Fill
 from backend.paper_store import record_fill
 from backend.swing_features import describe_coverage
+from backend.fund_intelligence import fund_research
 
 
 @require_GET
@@ -34,6 +35,7 @@ def recommendations(request: HttpRequest) -> JsonResponse:
             snapshot = snapshots.get(references.get(row["symbol"], {}).get("ins_code"))
             row["coverage"] = describe_coverage(snapshot.bars if snapshot else [])
             row["coverage"]["source_url"] = snapshot.source_url if snapshot else None
+            row["fund_research"] = fund_research(row["symbol"], references.get(row["symbol"], {}), row["coverage"])
         has_daily_history = any(row["coverage"]["accepted_sessions"] for row in rows)
         ranked = ranked_watchlist(rows)
     else:
