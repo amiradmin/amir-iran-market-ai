@@ -307,6 +307,45 @@ function DecisionCockpit({ report, loading, mode }) {
   );
 }
 
+
+function HistoricalCoverage({ report, loading }) {
+  const rows = Array.isArray(report?.symbols) ? report.symbols : [];
+  const validCount = row => Number.isInteger(row.coverage?.accepted_sessions) && row.coverage.accepted_sessions >= 0 ? row.coverage.accepted_sessions : null;
+  const continuous = row => Number.isInteger(row.coverage?.reference_continuous_sessions) && row.coverage.reference_continuous_sessions >= 0 ? row.coverage.reference_continuous_sessions : null;
+  const known = rows.filter(row => validCount(row) !== null);
+  const covered = rows.filter(row => validCount(row) >= 21 && continuous(row) >= 21);
+  const latest = rows.reduce((value, row) => typeof row.coverage?.last_session === 'string' && row.coverage.last_session > value ? row.coverage.last_session : value, '');
+  const display = value => value == null ? '—' : numerical.format(value);
+  return (
+    <section id="historical-coverage" className="panel coverage-panel" aria-labelledby="coverage-title">
+      <header className="cockpit-header"><div><span className="cockpit-eyebrow">MARKET DATA QUALITY</span><h2 id="coverage-title">کیفیت و پوشش تاریخچه بازار</h2><span className="cockpit-eyebrow">دیده‌بان پژوهشی · داده‌های روزانه ذخیره‌شده</span></div><span className="readiness-code">تقویم و تازگی اجرایی تأیید نشده</span></header>
+      <div className="cockpit-body">
+        {loading ? <p role="status">در حال دریافت پوشش تاریخچه…</p> : !report ? <p role="status">اطلاعات پوشش در دسترس نیست.</p> : <>
+          <dl className="coverage-kpis">
+            <div><dt>نمادهای دیده‌بان</dt><dd>{display(rows.length)}</dd></div>
+            <div><dt>پوشش گزارش‌شده</dt><dd>{display(known.length)} از {display(rows.length)}</dd></div>
+            <div><dt>حداقل ۲۱ جلسه پیوسته</dt><dd>{display(covered.length)} از {display(rows.length)}</dd></div>
+            <div><dt>آخرین جلسه مشاهده‌شده در دیده‌بان</dt><dd>{date(latest)}</dd></div>
+          </dl>
+          <div className="coverage-scroll" tabIndex={0} role="region" aria-label="پوشش تاریخچه به تفکیک نماد">
+            <table className="cockpit-table coverage-table"><thead><tr>{['نماد','جلسات معتبر','جلسات پیوسته','پوشش نسبت به هدف ۱۲۰ جلسه','اولین جلسه','آخرین جلسه','بررسی پنجره روند'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+            <tbody>{rows.map(row => {
+              const accepted = validCount(row), chain = continuous(row);
+              const windowReady = accepted !== null && chain !== null && accepted >= 21 && chain >= 21;
+              const countKnown = accepted !== null && chain !== null;
+              const width = accepted === null ? 0 : Math.min(100, accepted / 120 * 100);
+              return <tr key={row.symbol}><th scope="row">{row.symbol}</th><td>{display(accepted)}</td><td>{display(chain)}</td><td>{accepted === null ? 'نامشخص' : <><div className="coverage-meter" aria-hidden="true"><span style={{width: width + '%'}}/></div><small>{display(Math.round(width))}٪ از هدف جمع‌آوری</small></>}</td><td>{date(row.coverage?.first_session)}</td><td>{date(row.coverage?.last_session)}</td><td><span className={'decision-badge decision-badge--' + (windowReady ? 'aligned' : countKnown ? 'pending' : 'unknown')}>{windowReady ? 'پنجره کافی' : countKnown ? 'نیاز به داده یا پیوستگی بیشتر' : 'نامشخص'}</span>{latest && row.coverage?.last_session && row.coverage.last_session < latest && <small className="coverage-lag">قدیمی‌تر از آخرین مشاهده دیده‌بان</small>}</td></tr>;
+            })}</tbody></table>
+            {!rows.length && <p>نمادی در گزارش وجود ندارد.</p>}
+          </div>
+          <p className="cockpit-disclaimer">هدف ۱۲۰ جلسه، اندازه پنجره جمع‌آوری است نه درصد کامل بودن تقویم معاملات. پیوستگی فقط تطبیق مرجع قیمت را نشان می‌دهد و تعدیل شرکتی یا تازگی قابل اجرا را تأیید نمی‌کند. پنجره ۲۱ جلسه‌ای برای بررسی روند است، نه مجوز ورود یا اعتبارسنجی راهبرد.</p>
+        </>}
+        <PersistentDetails preference="coverage-collection-help"><summary>راهنمای به‌روزرسانی داده‌های ذخیره‌شده</summary><p>از پوشه پروژه در ترمینال اجرا کنید، سپس داشبورد را به‌روزرسانی کنید.</p><pre dir="ltr" className="coverage-command">docker compose exec backend python -m django collect_tsetmc_history{'\n'}docker compose exec backend python -m django collect_market_scan_history --sessions 45 --top-up</pre><p className="cockpit-disclaimer">جمع‌آوری بازار گسترده جدا از دیده‌بان پژوهشی است. اجرای این دستورات به دسترسی منبع وابسته است.</p></PersistentDetails>
+      </div>
+    </section>
+  );
+}
+
 export function TradingDashboard({ refresh }) {
   const [report, setReport] = useState(undefined);
   const [portfolio, setPortfolio] = useState(undefined);
@@ -352,6 +391,7 @@ export function TradingDashboard({ refresh }) {
   return (
     <div id="trading-recommendations">
       <DecisionCockpit report={currentReport} loading={report === undefined} mode={mode} />
+      {mode === 'SWING' && <HistoricalCoverage report={currentReport} loading={report === undefined} />}
       <section className="panel" aria-labelledby="trading-title">
         <div className="panel-heading"><h2 id="trading-title">پیشنهادهای معاملاتی</h2><span className="readiness-code">فقط آزمایشی · <bdi dir="ltr">NOT_READY</bdi></span></div>
         <div className="trading-content">
