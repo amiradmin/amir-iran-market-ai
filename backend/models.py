@@ -96,3 +96,18 @@ class MarketDailySnapshot(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["session_date", "-retrieved_at"], name="market_daily_latest_idx")]
+
+
+class FundNavObservation(models.Model):
+    """Provider-reported valuation fields, not verified executable prices."""
+    ins_code = models.CharField(max_length=32)
+    retrieved_at = models.DateTimeField()
+    source_url = models.URLField()
+    response_sha256 = models.CharField(max_length=64)
+    session_date = models.DateField()
+    source_clock = models.CharField(max_length=8)
+    redemption = models.CharField(max_length=64)
+    subscription = models.CharField(max_length=64)
+
+    class Meta:
+        indexes = [models.Index(fields=["ins_code", "-retrieved_at"], name="fund_nav_latest_idx")]
