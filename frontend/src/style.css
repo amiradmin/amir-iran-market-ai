@@ -351,3 +351,36 @@ body { background: radial-gradient(circle at 64% -10%, #143a5b 0, transparent 31
 @media (max-width: 1050px) { .architecture-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); } .architecture-flow { grid-template-columns: 1fr; } .architecture-output { aspect-ratio: auto; border-radius: .6rem; justify-self: center; padding: .5rem 1.5rem; } .architecture-stage { grid-template-rows: 7rem auto; } }
 @media (max-width: 540px) { .architecture-modules { grid-template-columns: 1fr; gap: .55rem; } .architecture-module { min-block-size: 4.5rem; } .architecture-stage strong { font-size: .75rem; } .architecture-stage small { font-size: .65rem; } }
 @media (max-width: 760px) { .sidebar nav { display: flex; grid-column: 1 / -1; overflow-x: auto; margin: 0; gap: .35rem; } .sidebar nav a { white-space: nowrap; flex: 0 0 auto; } .sidebar .nav-group { display: none; } }
+
+/* Swing decision cockpit — data-backed, no synthetic recommendations. */
+.cockpit { margin-block: 0 1.25rem; overflow: hidden; scroll-margin-block: 1rem; }
+.cockpit-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; padding:1.15rem; background:linear-gradient(110deg,#102a43,#0a1726); border-block-end:1px solid #315b7c; }
+.cockpit-header h2 { margin:.15rem 0; font-size:clamp(1.15rem,2vw,1.65rem); }
+.cockpit-eyebrow { color:#a5d8ea; font-size:.72rem; letter-spacing:.08em; }
+.cockpit-body { padding:1rem; }
+.cockpit-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); gap:.65rem; margin-block-end:1rem; }
+.cockpit-kpi { text-align:start; border:1px solid #315b7c; background:linear-gradient(145deg,#102a43,#0b1725); color:inherit; border-radius:.5rem; padding:.75rem; }
+.cockpit-kpi[aria-pressed=true] { border-color:var(--accent); box-shadow:inset 0 2px var(--accent); }
+.cockpit-kpi span,.cockpit-kpi strong { display:block; }
+.cockpit-kpi span { color:#a8c6da; font-size:.78rem; }
+.cockpit-kpi strong { font-size:1.6rem; line-height:1.5; color:var(--accent); }
+.cockpit-kpi[data-status=BUY] strong { color:var(--accent2); }
+.cockpit-kpi[data-status=SELL] strong,.cockpit-kpi[data-status=AVOID] strong { color:var(--red); }
+.cockpit-kpi[data-status=WAIT] strong { color:var(--amber); }
+.cockpit-grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:.85rem; align-items:start; }
+.cockpit-list,.cockpit-inspector { min-width:0; border:1px solid var(--line); background:#0b1725; border-radius:.55rem; padding:.85rem; }
+.cockpit-list h3,.cockpit-inspector h3 { margin:0 0 .65rem; font-size:1rem; }
+.cockpit-scroll { overflow:auto; max-block-size:24rem; }
+.cockpit-table { width:100%; border-collapse:collapse; text-align:start; font-size:.82rem; }
+.cockpit-table th,.cockpit-table td { text-align:start; padding:.55rem .4rem; border-block-end:1px solid var(--line); }
+.cockpit-table th { color:var(--muted); font-weight:650; }
+.cockpit-table tr.is-selected { background:#143655; }
+.cockpit-symbol { border:0; color:var(--accent); background:transparent; padding:.25rem; font-weight:800; text-align:start; }
+.cockpit-symbol[aria-pressed=true] { color:#eaf6ff; text-decoration:underline; }
+.cockpit-inspector .plan-fields { grid-template-columns:repeat(2,minmax(0,1fr)); font-size:.8rem; }
+.cockpit-inspector .plan-fields dd { overflow-wrap:anywhere; }
+.cockpit-disclaimer { color:#a8c6da; font-size:.8rem; margin:.8rem 0; }
+.cockpit-actions { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center; }
+.cockpit-actions a { text-decoration:none; }
+.cockpit-status { font-weight:800; color:var(--amber); }
+@media(max-width:1050px) { .cockpit-grid { grid-template-columns:minmax(0,1fr); } }
