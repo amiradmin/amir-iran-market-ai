@@ -384,3 +384,18 @@ body { background: radial-gradient(circle at 64% -10%, #143a5b 0, transparent 31
 .cockpit-actions a { text-decoration:none; }
 .cockpit-status { font-weight:800; color:var(--amber); }
 @media(max-width:1050px) { .cockpit-grid { grid-template-columns:minmax(0,1fr); } }
+
+/* Historical data quality workbench */
+.coverage-panel { margin-block-end: 1.25rem; overflow: hidden; scroll-margin-block: 1rem; }
+.coverage-kpis { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap: .65rem; margin: 0 0 1rem; }
+.coverage-kpis > div { background: linear-gradient(145deg,#102a43,#0b1725); border: 1px solid #315b7c; border-radius: .5rem; padding: .8rem; }
+.coverage-kpis dt { color: #a8c6da; font-size: .78rem; }
+.coverage-kpis dd { color: var(--accent); margin: .25rem 0 0; font-size: 1.25rem; font-weight: 800; }
+.coverage-scroll { overflow-x: auto; }
+.coverage-table { min-inline-size: 46rem; }
+.coverage-meter { inline-size: 100%; min-inline-size: 5rem; block-size: .35rem; background: #244562; border-radius: 1rem; overflow: hidden; }
+.coverage-meter span { display: block; block-size: 100%; background: linear-gradient(90deg,#315b7c,#59c9f4); border-radius: inherit; }
+.coverage-table small { display: block; color: var(--muted); font-size: .72rem; margin-block-start: .25rem; }
+.coverage-table .coverage-lag { color: var(--amber); }
+.coverage-command { overflow-x: auto; text-align: left; padding: .75rem; background: #07111e; color: #b9eaff; border: 1px solid var(--line); border-radius: .4rem; font-size: .78rem; }
+.coverage-panel details summary { cursor: pointer; color: var(--accent); font-weight: 650; }
