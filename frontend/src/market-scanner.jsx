@@ -47,6 +47,41 @@ const conditionNames = {
 const conditionLabels = { MET: 'برقرار', NOT_MET: 'برقرار نیست', INSUFFICIENT_DATA: 'دادهٔ کافی نیست' };
 const pct = new Intl.NumberFormat('fa-IR', { style: 'percent', maximumFractionDigits: 2 });
 
+const technicalLabels = {
+  ema20_distance: 'فاصله از EMA 20', rsi14: 'RSI 14', macd_histogram_fraction: 'هیستوگرام MACD نسبت به قیمت',
+  adx14: 'ADX 14', atr14_fraction: 'ATR نسبت به قیمت', bollinger20_position: 'موقعیت در باند بولینگر',
+  prior20_support_distance: 'فاصله از کف ۲۰ جلسه قبل', prior20_resistance_distance: 'فاصله از سقف ۲۰ جلسه قبل',
+  median_trade_count20: 'میانه تعداد معاملات ۲۰ جلسه',
+};
+const technicalNumber = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
+const fractionKeys = new Set(['ema20_distance','macd_histogram_fraction','atr14_fraction','bollinger20_position','prior20_support_distance','prior20_resistance_distance']);
+
+function TechnicalPanel({ row }) {
+  if (!row.technical) return null;
+  const items = Object.entries(technicalLabels);
+  return <section className="market-technical" aria-label="تحلیل تکنیکال روزانه">
+    <h3>تحلیل تکنیکال روزانه</h3>
+    <dl className="market-technical-grid">{items.map(([key, label]) => {
+      const value = row.technical[key];
+      return <div key={key}><dt>{label}</dt><dd><bdi>{Number.isFinite(value) ? (fractionKeys.has(key) ? pct.format(value) : technicalNumber.format(value)) : 'داده ناکافی'}</bdi></dd></div>;
+    })}
+    <div><dt>حجم نسبی</dt><dd><bdi>{Number.isFinite(row.features?.relative_volume) ? technicalNumber.format(row.features.relative_volume) : 'داده ناکافی'}</bdi></dd></div>
+    </dl>
+    <p className="analysis-note">کف و سقف تاریخی فقط مرجع پژوهشی هستند؛ تعداد معاملات نیز نقدشوندگی قابل اجرا را تأیید نمی‌کند. تقویم و تعدیلات شرکتی تأیید نشده‌اند.</p>
+  </section>;
+}
+
+function TechnicalCoverageOverview({ report }) {
+  if (!report.technical_coverage) return null;
+  return <PersistentDetails preference="market-technical-coverage" className="market-technical">
+    <summary>پوشش تحلیل تکنیکال کل بازار</summary>
+    <dl className="market-technical-grid">{Object.entries(technicalLabels).map(([key,label]) =>
+      <div key={key}><dt>{label}</dt><dd>{counts.format(report.technical_coverage[key] ?? 0)} / {counts.format(report.eligible_instruments)}</dd></div>
+    )}</dl>
+    <p className="analysis-note">تعداد نمادهای دارای مقدار محاسبه‌شده؛ نه تعداد سیگنال‌های معتبر خرید.</p>
+  </PersistentDetails>;
+}
+
 function CoverageOverview({ report }) {
   const sessions = report.session_coverage;
   const labels = sessions.map((item) => formatPersianDate(item.date));
@@ -146,6 +181,7 @@ export function MarketScanner({ refresh }) {
             <div><dt>آمادهٔ ورود</dt><dd>{counts.format(result.ready_entries)}</dd></div>
           </dl>
           <CoverageOverview report={result} />
+          <TechnicalCoverageOverview report={result} />
           <p className="analysis-note">
             {counts.format(result.unclassified_or_excluded)} از {counts.format(result.market_instruments)} نماد دریافتی خارج از دامنه یا نیازمند تأیید نوع ابزارند.
             {result.latest_observed_session && <> آخرین جلسهٔ دارای داده: <bdi>{formatPersianDate(result.latest_observed_session)}</bdi>.</>}
@@ -190,6 +226,7 @@ export function MarketScanner({ refresh }) {
                     {row.observation_session && <> · آخرین مشاهده: <bdi>{formatPersianDate(row.observation_session)}</bdi></>}
                     {row.history_retrieved_at_utc && <> · دریافت: <bdi>{formatPersianUtcTimestamp(row.history_retrieved_at_utc)}</bdi> <bdi dir="ltr">UTC</bdi></>}
                   </p>
+                  <TechnicalPanel row={row} />
                   <EntryChecks row={row} />
                   <h3>تأییدهای مورد نیاز برای ورود</h3>
                   <ul>{row.missing_confirmations.map((key) => <li key={key}>{reasons[key]}</li>)}</ul>
