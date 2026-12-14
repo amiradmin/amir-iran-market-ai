@@ -242,6 +242,71 @@ function PaperPortfolio({ portfolio, rows, signals, reload }) {
   );
 }
 
+
+function DecisionCockpit({ report, loading, mode }) {
+  const [category, setCategory] = usePreference('cockpit-filter', 'ALL');
+  const [symbol, setSymbol] = usePreference('cockpit-symbol', null);
+  const rows = Array.isArray(report?.symbols) ? report.symbols : [];
+  const visible = category === 'ALL' ? rows : rows.filter(row => row.status === category);
+  const selected = visible.find(row => row.symbol === symbol) ?? visible[0];
+  const plan = selected?.plan;
+  const [tone, entryLabel] = selected ? entryIndicator(selected) : ['unknown', 'نامشخص'];
+  const [evidenceTone, evidenceLabel] = selected ? evidenceIndicator(selected.features) : ['unknown', 'نامشخص'];
+  const detected = (selected?.strategies ?? []).filter(item => item.status === 'DETECTED');
+  const formatField = value => value == null || value === '' || (Array.isArray(value) && !value.length)
+    ? unavailable : Array.isArray(value) ? value.map(formatField).join('، ') : typeof value === 'object' ? unavailable : typeof value === 'number' ? numerical.format(value) : String(value);
+  const fields = [
+    ['entry_price_zone', 'ناحیه ورود'], ['stop_loss', 'حد زیان'],
+    ['take_profit_targets', 'اهداف سود'], ['reward_to_risk_ratio', 'نسبت بازده به ریسک'],
+    ['expected_holding_period', 'مدت نگهداری'], ['potential_reward', 'بازده بالقوه'],
+    ['potential_risk', 'ریسک بالقوه'],
+  ];
+  return (
+    <section id="decision-cockpit" className="panel cockpit" aria-labelledby="cockpit-title">
+      <header className="cockpit-header">
+        <div><span className="cockpit-eyebrow">AI TRADING DECISION COCKPIT</span><h2 id="cockpit-title">مرکز تصمیم‌گیری نوسان‌گیری</h2><span className="cockpit-eyebrow">{mode === 'SWING' ? 'پژوهش چندروزه · افق ۱ تا ۵ جلسه' : 'پژوهش درون‌روزی · داده ناکافی'}</span></div>
+        <span className="readiness-code">فقط پژوهشی · <bdi dir="ltr">NOT_READY</bdi></span>
+      </header>
+      <div className="cockpit-body">
+        <div className="cockpit-kpis" aria-label="فیلتر وضعیت پژوهشی نمادها">
+          {['ALL', 'BUY', 'WATCH', 'WAIT', 'HOLD', 'SELL', 'AVOID', 'INSUFFICIENT_DATA'].map(key => (
+            <button type="button" className="cockpit-kpi" key={key} data-status={key} aria-pressed={category === key} onClick={() => setCategory(key)}>
+              <span>{key === 'ALL' ? 'همه نمادها' : labels[key]}</span>
+              <strong>{report ? numerical.format(key === 'ALL' ? rows.length : rows.filter(row => row.status === key).length) : '—'}</strong>
+            </button>
+          ))}
+        </div>
+        <div className="cockpit-grid">
+          <div className="cockpit-list">
+            <h3>فرصت‌های پژوهشی</h3>
+            <p className="cockpit-disclaimer">ترتیب دریافتی از سامانه؛ رتبه‌بندی یا احتمال موفقیت تأیید نشده است.</p>
+            {loading ? <p role="status">در حال دریافت داده…</p> : !report ? <p role="status">داده در دسترس نیست.</p> : !visible.length ? <p>نمادی در این وضعیت وجود ندارد.</p> :
+              <div className="cockpit-scroll"><table className="cockpit-table"><thead><tr><th scope="col">نماد</th><th scope="col">شرط پژوهشی</th><th scope="col">وضعیت</th></tr></thead><tbody>
+              {visible.map(row => {
+                const hits = (row.strategies ?? []).filter(item => item.status === 'DETECTED');
+                return <tr key={row.symbol} className={selected?.symbol === row.symbol ? 'is-selected' : undefined}><th scope="row"><button type="button" className="cockpit-symbol" aria-pressed={selected?.symbol === row.symbol} onClick={() => setSymbol(row.symbol)}>{row.symbol}</button></th><td>{hits.map(item => strategies[item.strategy] ?? item.strategy).join('، ') || 'تأیید نشده'}</td><td><bdi dir="ltr">{row.status}</bdi></td></tr>;
+              })}
+              </tbody></table></div>}
+          </div>
+          <div className="cockpit-inspector" aria-live="polite">
+            <h3>{selected ? 'جزئیات پژوهش · ' + selected.symbol : 'جزئیات فرصت معاملاتی'}</h3>
+            {selected ? <>
+              <div className="decision-color-guide"><span className={'decision-badge decision-badge--' + evidenceTone}>{evidenceLabel}</span><span className={'decision-badge decision-badge--' + tone}>{entryLabel}</span></div>
+              <p className="cockpit-disclaimer">جلسه داده: {date(plan?.data_freshness?.session_date)} · زمان دریافت (UTC): {utc(plan?.data_freshness?.retrieved_at_utc)}</p>
+              <p>{detected.map(item => strategies[item.strategy] ?? item.strategy).join('، ') || 'شرط پژوهشی تأیید نشده است.'}</p>
+              <dl className="plan-fields">{fields.map(([key, title]) => <div key={key}><dt>{title}</dt><dd>{formatField(plan?.[key])}</dd></div>)}<div><dt>احتمال موفقیت</dt><dd>اعتبارسنجی نشده</dd></div></dl>
+              <p className="cockpit-disclaimer">شواهد مخالف: {(plan?.contradicting_evidence ?? []).map(key => strategies[key] ?? key).join('، ') || 'شاهد مخالف ثبت نشده؛ به معنی نبود ریسک نیست.'}</p>
+              <p className="cockpit-status">ورود یا خروج قابل اجرا تأیید نشده است.</p>
+            </> : <p className="cockpit-disclaimer">برای مشاهده شواهد، نمادی را انتخاب کنید.</p>}
+            <div className="cockpit-actions"><a className="refresh-button" href="#trading-title">بررسی کامل پیشنهادها</a><a className="refresh-button" href="https://d.easytrader.ir/" target="_blank" rel="noopener noreferrer">EasyTrader ↗</a></div>
+          </div>
+        </div>
+        <p className="cockpit-disclaimer">داده‌ها از API پیشنهادهای معاملاتی خوانده می‌شوند؛ مالکیت فقط مربوط به سبد آزمایشی است. هیچ سفارش واقعی از این سامانه ارسال نمی‌شود.</p>
+      </div>
+    </section>
+  );
+}
+
 export function TradingDashboard({ refresh }) {
   const [report, setReport] = useState(undefined);
   const [portfolio, setPortfolio] = useState(undefined);
@@ -286,6 +351,7 @@ export function TradingDashboard({ refresh }) {
 
   return (
     <div id="trading-recommendations">
+      <DecisionCockpit report={currentReport} loading={report === undefined} mode={mode} />
       <section className="panel" aria-labelledby="trading-title">
         <div className="panel-heading"><h2 id="trading-title">پیشنهادهای معاملاتی</h2><span className="readiness-code">فقط آزمایشی · <bdi dir="ltr">NOT_READY</bdi></span></div>
         <div className="trading-content">
