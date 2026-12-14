@@ -46,3 +46,28 @@ class MarketScannerTests(SimpleTestCase):
         self.assertEqual(short["status"], "INSUFFICIENT_DATA")
         self.assertIn("daily_history", short["missing_confirmations"])
         self.assertIn("strategy_validation", short["missing_confirmations"])
+
+    def test_trend_window_reports_individual_entry_conditions(self):
+        now = datetime.now(timezone.utc)
+        kind = {"type": "equity"}
+        market = {"ins_code": "55", "symbol": "نماد آزمایشی", "name": ""}
+        bars = [
+            {"session_date": f"2026-11-{index:02}", "close": str(99 + index),
+             "previous_close_reference": str(98 + index), "volume": 200 if index == 21 else 100,
+             "low": str(97 + index), "high": str(101 + index), "source_time": None}
+            for index in range(1, 22)
+        ]
+        row = research_row(market, kind, bars, 0, now, now, "2026-11-21", "OBSERVED")
+        self.assertEqual(row["trend_continuous_sessions"], 21)
+        self.assertEqual(len(row["trend_points"]), 21)
+        self.assertEqual(row["trend_points"][0], 0)
+        self.assertEqual(row["readiness"], "NOT_READY")
+        rules = {item["strategy"]: {x["condition"]: x["status"] for x in item["conditions"]}
+                 for item in row["entry_diagnostics"]}
+        self.assertEqual(rules["trend_pullback"]["pullback_below_average"], "NOT_MET")
+        self.assertEqual(rules["trend_pullback"]["positive_close_change"], "MET")
+        bars[-2]["previous_close_reference"] = "500"
+        incomplete = research_row(market, kind, bars, 0, now, now, "2026-11-21", "OBSERVED")
+        self.assertEqual(incomplete["trend_status"], "INSUFFICIENT_DATA")
+        self.assertIn("trend_continuity", incomplete["missing_confirmations"])
+        self.assertEqual(incomplete["trend_points"], [])

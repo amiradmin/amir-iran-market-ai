@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { formatPersianDate, formatPersianUtcTimestamp } from './dates';
 import { entryIndicator, evidenceIndicator } from './entry-indicators';
 import { PersistentDetails } from './preferences';
+import { ScannerChart } from './scanner-chart';
 
 const counts = new Intl.NumberFormat('fa-IR');
 const statuses = {
@@ -12,7 +13,8 @@ const reasons = {
   daily_history: 'سابقهٔ معتبر دست‌کم ۶ جلسه برای مقایسهٔ حجم',
   latest_session: 'رکورد معتبر از آخرین جلسهٔ مشاهده‌شده',
   previous_close: 'تطبیق قیمت مرجع برای محاسبهٔ تغییر پایانی',
-  trend_window: 'پنجرهٔ پیوستهٔ ۲۱ جلسه‌ای برای بررسی روند',
+  trend_history: 'سابقهٔ معتبر دست‌کم ۲۱ جلسه برای بررسی روند',
+  trend_continuity: 'تطبیق پیوستهٔ قیمت مرجع در ۲۱ جلسهٔ آخر',
   fund_context: 'داده‌های تکمیلی صندوق، مانند ارزش خالص دارایی',
   market_snapshot_stale: 'دریافت نسخهٔ تازه از دیده‌بان بازار',
   entry_confirmation: 'تأیید شرط ورود از یک راهبرد معتبر',
@@ -26,6 +28,70 @@ const classes = {
   equity: 'سهام', equity_fund: 'صندوق سهامی', gold_fund: 'صندوق طلا',
   fixed_income_fund: 'صندوق درآمد ثابت', leveraged_fund: 'صندوق اهرمی',
 };
+
+const strategyNames = {
+  trend_pullback: 'بازگشت پس از اصلاح روند', breakout_confirmation: 'تأیید شکست مقاومت',
+  mean_reversion: 'بازگشت به میانگین', gold_fund_valuation: 'ارزش‌گذاری صندوق طلا',
+  volume_confirmation: 'تأیید حجم',
+};
+const conditionNames = {
+  rising_trend: 'میانگین ۵ جلسهٔ قبل بالاتر از میانگین ۲۰ جلسهٔ قبل',
+  pullback_below_average: 'قیمت پایانی زیر میانگین ۲۰ جلسهٔ قبل',
+  positive_close_change: 'افزایش قیمت پایانی نسبت به جلسهٔ قبلی',
+  above_resistance: 'بسته‌شدن قیمت بالاتر از بیشینهٔ ۲۰ جلسهٔ قبل',
+  above_average_volume: 'حجم بالاتر از میانگین ۵ جلسهٔ قبل',
+  pullback_beyond_volatility: 'افت زیر میانگین بیش از نوسان تاریخی',
+  nav_discount: 'قیمت بازار پایین‌تر از ارزش خالص دارایی',
+  gold_fx_alignment: 'هم‌سویی شواهد طلا و ارز',
+};
+const conditionLabels = { MET: 'برقرار', NOT_MET: 'برقرار نیست', INSUFFICIENT_DATA: 'دادهٔ کافی نیست' };
+const pct = new Intl.NumberFormat('fa-IR', { style: 'percent', maximumFractionDigits: 2 });
+
+function CoverageOverview({ report }) {
+  const sessions = report.session_coverage;
+  const labels = sessions.map((item) => formatPersianDate(item.date));
+  return (
+    <div className="scanner-overview">
+      <figure className="scanner-coverage">
+        <figcaption>پوشش روزانهٔ نمادهای واجد شرایط</figcaption>
+        <ScannerChart points={sessions.map((item) => item.instruments)} minimum={0}
+          maximum={report.eligible_instruments || 1} label="تعداد نمادهای دارای داده در جلسه‌های اخیر، به ترتیب زمان" />
+        {labels.length > 0 && <div className="scanner-chart-axis"><bdi>{labels[0]}</bdi><bdi>{labels.at(-1)}</bdi></div>}
+        {sessions.length > 0 && <small>آخرین جلسه: {counts.format(sessions.at(-1).instruments)} نماد دارای داده</small>}
+      </figure>
+      <dl className="scanner-history-totals">
+        <div><dt>حداقل ۲۱ جلسهٔ معتبر</dt><dd>{counts.format(report.history_coverage.valid_window)}</dd></div>
+        <div><dt>پنجرهٔ پیوسته برای محاسبهٔ روند</dt><dd>{counts.format(report.history_coverage.continuous_window)}</dd></div>
+      </dl>
+    </div>
+  );
+}
+
+function EntryChecks({ row }) {
+  return (
+    <>
+      {row.trend_points.length > 0 && (
+        <figure className="scanner-trend">
+          <figcaption>تغییر قیمت پایانی نسبت به آغاز پنجرهٔ ۲۱ جلسه‌ای</figcaption>
+          <ScannerChart points={row.trend_points} tone="#dcefa2" label="تغییر نسبی قیمت پایانی در ۲۱ جلسه، از قدیمی به جدید" />
+          <small>تغییر تا آخرین جلسه: <bdi>{pct.format(row.trend_points.at(-1))}</bdi></small>
+        </figure>
+      )}
+      <h3>شرط‌های راهبرد و وضعیت هر کدام</h3>
+      <p>برقرار بودن شرط پژوهشی به‌تنهایی آمادگی ورود را تأیید نمی‌کند.</p>
+      <div className="scanner-checks">
+        {row.entry_diagnostics.map((item) => (
+          <section key={item.strategy} aria-label={strategyNames[item.strategy]}>
+            <h4>{strategyNames[item.strategy]}</h4>
+            <dl>{item.conditions.map(({ condition, status }) => (
+              <div key={condition}><dt>{conditionNames[condition]}</dt><dd className={`scanner-check--${status.toLowerCase()}`}>{conditionLabels[status]}</dd></div>
+            ))}</dl>
+          </section>
+        ))}
+      </div>
+    </>
+  );
+}
 
 export function MarketScanner({ refresh }) {
   const [query, setQuery] = useState('');
@@ -79,6 +145,7 @@ export function MarketScanner({ refresh }) {
             <div><dt>دادهٔ ناکافی</dt><dd>{counts.format(result.status_counts.INSUFFICIENT_DATA ?? 0)}</dd></div>
             <div><dt>آمادهٔ ورود</dt><dd>{counts.format(result.ready_entries)}</dd></div>
           </dl>
+          <CoverageOverview report={result} />
           <p className="analysis-note">
             {counts.format(result.unclassified_or_excluded)} از {counts.format(result.market_instruments)} نماد دریافتی خارج از دامنه یا نیازمند تأیید نوع ابزارند.
             {result.latest_observed_session && <> آخرین جلسهٔ دارای داده: <bdi>{formatPersianDate(result.latest_observed_session)}</bdi>.</>}
@@ -99,6 +166,11 @@ export function MarketScanner({ refresh }) {
           {result?.rows.map((row) => {
             const [entryTone, entryLabel] = entryIndicator(row);
             const [evidenceTone, evidenceLabel] = evidenceIndicator(row.features);
+            const unmet = row.entry_diagnostics
+              .filter((item) => item.strategy !== 'volume_confirmation')
+              .flatMap((item) => item.conditions.map((condition) => ({ ...condition, strategy: item.strategy })))
+              .find((condition) => condition.status === 'NOT_MET');
+
             return (
               <PersistentDetails preference={`scanner:${row.ins_code}`} key={row.ins_code} className={`evidence-card decision-card decision-card--${entryTone}`}>
                 <summary>
@@ -107,14 +179,19 @@ export function MarketScanner({ refresh }) {
                     <span className={`decision-badge decision-badge--${evidenceTone}`}>{evidenceLabel}</span>
                     <span className={`decision-badge decision-badge--${entryTone}`}>{entryLabel}</span>
                   </span>
-                  <span className="scanner-first-gap">{reasons[row.missing_confirmations[0]]}</span>
+                  <span className="scanner-first-gap">
+                    {unmet ? `${strategyNames[unmet.strategy]}: ${conditionNames[unmet.condition]} برقرار نیست`
+                      : reasons[row.missing_confirmations[0]]}
+                    {' · '}{counts.format(row.trend_continuous_sessions)} جلسهٔ پیوسته برای روند
+                  </span>
                 </summary>
                 <div className="evidence-body">
                   <p>{row.name} · {counts.format(row.accepted_sessions)} جلسهٔ معتبر
                     {row.observation_session && <> · آخرین مشاهده: <bdi>{formatPersianDate(row.observation_session)}</bdi></>}
                     {row.history_retrieved_at_utc && <> · دریافت: <bdi>{formatPersianUtcTimestamp(row.history_retrieved_at_utc)}</bdi> <bdi dir="ltr">UTC</bdi></>}
                   </p>
-                  <h3>تأییدهای مورد نیاز</h3>
+                  <EntryChecks row={row} />
+                  <h3>تأییدهای مورد نیاز برای ورود</h3>
                   <ul>{row.missing_confirmations.map((key) => <li key={key}>{reasons[key]}</li>)}</ul>
                 </div>
               </PersistentDetails>

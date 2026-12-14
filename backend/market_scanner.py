@@ -5,6 +5,10 @@ from __future__ import annotations
 import re
 from collections import Counter
 from datetime import datetime
+from decimal import Decimal
+from hashlib import sha256
+
+from django.core.cache import cache
 
 from backend.decision import scan_instrument
 from backend.decision_store import current_positions, latest_snapshots
@@ -12,8 +16,11 @@ from backend.instruments import instrument_reference
 from backend.intelligence import VOLUME_LOOKBACK
 from backend.market_watch import Snapshot, search_text
 from backend.models import MarketDailySnapshot
+from backend.strategies import TREND_WINDOW
+from backend.swing_features import continuous_suffix
 
 PAGE_SIZE = 30
+MARKET_HISTORY_WINDOW = 120
 _EQUITY_PREFIX = {(1, 300): "IRO1", (2, 303): "IRO3"}
 _STATUS_ORDER = {"BUY": 0, "WATCH": 1, "WAIT": 2, "AVOID": 3, "INSUFFICIENT_DATA": 4}
 
@@ -37,6 +44,13 @@ def research_row(market_row: dict, classification: dict, bars: list[dict], quant
                                   bars, quantity, retrieved_at, as_of)
     facts = observation["features"]
     plan = observation["plan"]
+    suffix = continuous_suffix(bars)
+    continuous_count = len(suffix)
+    trend_points = []
+    if continuous_count >= TREND_WINDOW:
+        window = suffix[-TREND_WINDOW:]
+        first = Decimal(window[0]["close"])
+        trend_points = [float(Decimal(item["close"]) / first - 1) for item in window]
     blockers = []
     if len(bars) < VOLUME_LOOKBACK + 1:
         blockers.append("daily_history")
@@ -45,7 +59,7 @@ def research_row(market_row: dict, classification: dict, bars: list[dict], quant
     if not bars or facts["momentum"] is None:
         blockers.append("previous_close")
     if facts["trend"] is None and classification["type"] in ("equity", "equity_fund", "leveraged_fund"):
-        blockers.append("trend_window")
+        blockers.append("trend_history" if len(bars) < TREND_WINDOW else "trend_continuity")
     if classification["type"] in ("gold_fund", "fixed_income_fund", "leveraged_fund", "equity_fund"):
         blockers.append("fund_context")
     if market_status == "STALE":
@@ -64,31 +78,48 @@ def research_row(market_row: dict, classification: dict, bars: list[dict], quant
         "features": {"relative_volume": facts["relative_volume"], "momentum": facts["momentum"]},
         "observation_session": plan["data_freshness"]["session_date"],
         "history_retrieved_at_utc": plan["data_freshness"]["retrieved_at_utc"],
-        "accepted_sessions": len(bars), "missing_confirmations": blockers,
+        "accepted_sessions": len(bars), "trend_continuous_sessions": continuous_count,
+        "trend_status": "AVAILABLE" if continuous_count >= TREND_WINDOW else "INSUFFICIENT_DATA",
+        "entry_diagnostics": observation["entry_diagnostics"],
+        "trend_points": trend_points, "missing_confirmations": blockers,
     }
 
 
 def scan_market(snapshot: Snapshot, market_status: str, as_of: datetime, query: str, status: str, page: int) -> dict:
     references = {row["ins_code"]: row for row in instrument_reference().values()}
-    market_days = list(MarketDailySnapshot.objects.filter(retrieved_at__lte=as_of)
-                       .order_by("-session_date", "-retrieved_at", "-pk")
-                       .distinct("session_date")[:VOLUME_LOOKBACK + 1])
-    individual = latest_snapshots(list(references), as_of)
+    universe = [(row, verified_classification(row, references)) for row in snapshot.rows]
+    eligible = [(row, kind) for row, kind in universe if kind is not None]
+    day_ids = tuple(MarketDailySnapshot.objects.filter(retrieved_at__lte=as_of)
+                    .order_by("-session_date", "-retrieved_at", "-pk")
+                    .distinct("session_date").values_list("pk", flat=True)[:MARKET_HISTORY_WINDOW])
+    key = "market-scanner:days:" + ",".join(map(str, day_ids))
+    # LocMem shares the decoded JSON between requests. The key must fit cache backend limits.
+    cache_key = sha256(key.encode()).hexdigest()
+    market_days = cache.get_or_set(
+        cache_key,
+        lambda: list(MarketDailySnapshot.objects.filter(pk__in=day_ids).order_by("-session_date")),
+        timeout=120,
+    )
+    individual = latest_snapshots([row["ins_code"] for row, _ in eligible], as_of)
     all_days = [item.session_date.isoformat() for item in market_days]
-    all_days.extend(item.bars[-1]["session_date"] for item in individual.values() if item.bars)
+    all_days.extend(item.bars[-1]["session_date"] for code, item in individual.items() if code in references and item.bars)
     latest_day = max(all_days, default=None)
     quantities = {fill.ins_code: fill.remaining_quantity for fill in current_positions(as_of)}
     rows = []
     term = search_text(query)
+    eligible_codes = set()
 
-    for row in snapshot.rows:
-        kind = verified_classification(row, references)
-        if kind is None:
-            continue
+    for row, kind in eligible:
         code = row["ins_code"]
+        eligible_codes.add(code)
         curated = individual.get(code)
         dated = [item for item in reversed(market_days) if code in item.bars]
-        if curated and curated.bars and (not dated or curated.bars[-1]["session_date"] >= dated[-1].session_date.isoformat()):
+        use_individual = curated and curated.bars and (
+            not dated or curated.bars[-1]["session_date"] > dated[-1].session_date.isoformat()
+            or (curated.bars[-1]["session_date"] == dated[-1].session_date.isoformat()
+                and (code in references or len(curated.bars) > len(dated)))
+        )
+        if use_individual:
             bars, retrieved = curated.bars, curated.retrieved_at
         else:
             bars = [item.bars[code] for item in dated]
@@ -113,5 +144,14 @@ def scan_market(snapshot: Snapshot, market_status: str, as_of: datetime, query: 
         "unclassified_or_excluded": len(snapshot.rows) - len(rows),
         "market_status": market_status, "universe_retrieved_at_utc": snapshot.retrieved_at.isoformat(),
         "latest_observed_session": latest_day, "bulk_sessions": len(market_days),
+        "trend_required_sessions": TREND_WINDOW,
+        "session_coverage": [
+            {"date": item.session_date.isoformat(), "instruments": sum(code in item.bars for code in eligible_codes)}
+            for item in reversed(market_days[:TREND_WINDOW])
+        ],
+        "history_coverage": {
+            "valid_window": sum(row["accepted_sessions"] >= TREND_WINDOW for row in rows),
+            "continuous_window": sum(row["trend_status"] == "AVAILABLE" for row in rows),
+        },
         "ready_entries": 0, "opportunity_score": {"status": "NOT_READY", "value": None},
     }

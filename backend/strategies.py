@@ -10,6 +10,7 @@ from typing import Callable
 from backend.intelligence import summarize_history
 
 RULE_VERSION = "1.3.0"
+TREND_WINDOW = 21
 EQUITY_LIKE = frozenset({"equity", "equity_fund", "leveraged_fund"})
 ALL_TYPES = EQUITY_LIKE | {"gold_fund", "fixed_income_fund"}
 
@@ -37,24 +38,68 @@ class Strategy:
     validation: str = "EXPERIMENTAL"
 
 
+ENTRY_CHECKS = {
+    "trend_pullback": (
+        ("rising_trend", ("trend",), lambda f: f["trend"] > 0),
+        ("pullback_below_average", ("pullback",), lambda f: f["pullback"] < 0),
+        ("positive_close_change", ("momentum",), lambda f: f["momentum"] > 0),
+    ),
+    "breakout_confirmation": (
+        ("above_resistance", ("close", "resistance"), lambda f: f["close"] > f["resistance"]),
+        ("above_average_volume", ("relative_volume",), lambda f: f["relative_volume"] > 1),
+    ),
+    "mean_reversion": (
+        ("pullback_beyond_volatility", ("pullback", "volatility"), lambda f: f["pullback"] < -f["volatility"]),
+        ("positive_close_change", ("momentum",), lambda f: f["momentum"] > 0),
+    ),
+    "gold_fund_valuation": (
+        ("nav_discount", ("nav_premium",), lambda f: f["nav_premium"] < 0),
+        ("gold_fx_alignment", ("gold_fx_confirmation",), lambda f: f["gold_fx_confirmation"] is True),
+    ),
+    "volume_confirmation": (
+        ("above_average_volume", ("relative_volume",), lambda f: f["relative_volume"] > 1),
+    ),
+}
+
+
+def entry_diagnostics(classification: str | None, facts: dict) -> list[dict]:
+    result = []
+    for strategy in STRATEGIES:
+        if classification not in strategy.instruments or strategy.key not in ENTRY_CHECKS:
+            continue
+        conditions = []
+        for code, inputs, predicate in ENTRY_CHECKS[strategy.key]:
+            if any(facts.get(key) is None for key in inputs):
+                outcome = "INSUFFICIENT_DATA"
+            else:
+                outcome = "MET" if predicate(facts) else "NOT_MET"
+            conditions.append({"condition": code, "status": outcome})
+        result.append({"strategy": strategy.key, "conditions": conditions})
+    return result
+
+
+def _entry_matches(key: str, facts: dict) -> bool:
+    return all(predicate(facts) for _, _, predicate in ENTRY_CHECKS[key])
+
+
 def trend_pullback(facts: dict) -> bool:
-    return facts["trend"] > 0 and facts["pullback"] < 0 and facts["momentum"] > 0
+    return _entry_matches("trend_pullback", facts)
 
 
 def breakout_confirmation(facts: dict) -> bool:
-    return facts["close"] > facts["resistance"] and facts["relative_volume"] > 1
+    return _entry_matches("breakout_confirmation", facts)
 
 
 def mean_reversion(facts: dict) -> bool:
-    return facts["pullback"] < -facts["volatility"] and facts["momentum"] > 0
+    return _entry_matches("mean_reversion", facts)
 
 
 def gold_fund_valuation(facts: dict) -> bool:
-    return facts["nav_premium"] < 0 and facts["gold_fx_confirmation"] is True
+    return _entry_matches("gold_fund_valuation", facts)
 
 
 def volume_confirmation(facts: dict) -> bool:
-    return facts["relative_volume"] > 1
+    return _entry_matches("volume_confirmation", facts)
 
 
 def risk_based_exit(facts: dict) -> bool:
@@ -89,10 +134,10 @@ def feature_inputs(bars: list[dict], quantity: int) -> dict:
         "momentum": observation.get("close_change"),
         "paper_quantity": quantity,
     }
-    if len(bars) < 21:
+    if len(bars) < TREND_WINDOW:
         return facts
 
-    window = bars[-21:]
+    window = bars[-TREND_WINDOW:]
     closes = [Decimal(row["close"]) for row in window]
     # Freeze all price-window features when the provider's previous-close references break continuity.
     for index, row in enumerate(window[1:]):

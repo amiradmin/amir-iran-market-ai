@@ -55,10 +55,10 @@ docker compose exec backend python -m django scan_trading
 To supply the market-wide research scanner with date-checked daily history, run this after collecting the per-instrument snapshots:
 
 ```sh
-docker compose exec backend python -m django collect_market_scan_history
+docker compose exec backend python -m django collect_market_scan_history --sessions 45 --top-up
 ```
 
-Open [the market scanner](http://127.0.0.1:5173/?trading_mode=SWING#market-scanner). It lists eligible instrument identities from the TSETMC market snapshot, reads the saved bulk sessions, and explains missing evidence. The read-only `/api/trading/market-scanner` endpoint accepts `q`, `status`, and `page`. The separate prospective signal command retains its existing curated scope.
+Open [the market scanner](http://127.0.0.1:5173/?trading_mode=SWING#market-scanner). It lists eligible instrument identities from TSETMC and explains each experiment’s entry conditions. The collector reuses verified dates. The scan reports a 21-session trend only when the recent previous-close references are continuous. The read-only `/api/trading/market-scanner` endpoint accepts `q`, `status`, and `page`. The separate prospective signal command retains its existing curated scope.
 
 Run the scan after collection. It records experimental WATCH hypotheses prospectively against their exact source snapshot and keeps the original creation times. Repeating the scan for the same instrument, rule version, and session does not create duplicates. Refresh the Persian dashboard to see the observations and signal history.
 

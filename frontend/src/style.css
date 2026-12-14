@@ -223,3 +223,67 @@ main { min-inline-size: 0; inline-size: 100%; max-inline-size: 100rem; margin-in
 .scanner-stats dd { margin: .15rem 0 0; font-size: 1.32rem; font-weight: 800; }
 .scanner-filters { padding-inline: 0; padding-block-start: 0; }
 .scanner-first-gap { display: block; padding-block-start: .2rem; }
+
+/* Dark research workspace with separate colors for evidence and readiness. */
+:root {
+  color-scheme: dark;
+  color: #f0edf8;
+  background: #191824;
+  --dark: #eae5ff;
+  --muted: #bbb7cb;
+  --line: #383547;
+  --green: #daed91;
+}
+.sidebar { background: #15141e; color: #f0edf8; border-inline-end: 1px solid #343141; }
+.brand-mark { background: #c8baff; color: #232036; }
+.brand div span, .sidebar nav a, .sidebar nav a span, .system-panel h2 { color: #c5bbeb; }
+.sidebar nav a:first-child, .sidebar nav a:hover { background: #302844; }
+.system-panel { border-color: #3e3654; }
+.panel, .summary-card, .market-disclosure > summary { background: #211f2c; border-color: var(--line); }
+.summary-card--accent { background: #2b2540; }
+.panel-heading, .market-table tbody tr + tr > *, .source-list > div { border-color: var(--line); }
+.market-table thead th, .history-table thead th, .plan-fields div { background: #2b2838; }
+.market-table tbody tr:hover, .market-table .is-selected, .evidence-card[open] summary { background: #332b49; }
+.symbol-mark, .instrument-mark, .is-selected .symbol-mark { color: #e0d4ff; background: #45395e; }
+.trade-bar { background: #4a435b; }
+.trade-bar > span { background: #c9bcff; }
+.source-label { color: #e3d8ff; background: #3a3150; }
+.refresh-button, .decision-filter, .table-controls select, .paper-form input, .paper-form select,
+.full-market-filters input, .full-market-filters select, .full-market-pagination button {
+  background: #262334; color: #eee8ff; border-color: #514762;
+}
+.refresh-button:hover:not(:disabled), .decision-filter[aria-pressed=true] { background: #d3c7ff; color: #272036; border-color: #d3c7ff; }
+.skip-link { background: #342d49; }
+.market-up { color: #cce993; }
+.market-down { color: #ffaba2; }
+.scanner-panel { background: #1d1b28; }
+.scanner-heading { background: #242135; border-block-end: 1px solid #403853; }
+.scanner-heading p { color: #beb5d6; }
+.scanner-horizon { background: #dcefa2; color: #292f16; }
+.scanner-stats > div, .scanner-stats > div:nth-child(n) { background: #292638; border-color: #3e3750; }
+.scanner-stats dt { color: #c7bddb; }
+.scanner-stats dd { color: #d3c7ff; }
+.scanner-stats > div:last-child dd { color: #dcefa2; }
+.scanner-overview { display: grid; grid-template-columns: minmax(0, 2fr) minmax(12rem, 1fr); gap: .8rem; margin-block: .85rem; }
+.scanner-coverage, .scanner-trend { margin: 0; padding: .85rem; border: 1px solid var(--line); border-radius: .65rem; background: #211e2c; }
+.scanner-coverage figcaption, .scanner-trend figcaption { font-weight: 720; font-size: .85rem; }
+.scanner-chart { display: block; inline-size: 100%; block-size: 8rem; }
+.scanner-trend .scanner-chart { block-size: 6rem; }
+.scanner-chart-axis { display: flex; direction: ltr; justify-content: space-between; color: var(--muted); font-size: .73rem; }
+.scanner-coverage small, .scanner-trend small { color: var(--muted); }
+.scanner-history-totals { display: grid; gap: .65rem; margin: 0; }
+.scanner-history-totals div { padding: .65rem .8rem; background: #2b263c; border-radius: .65rem; }
+.scanner-history-totals dt { color: #c7bddb; font-size: .78rem; }
+.scanner-history-totals dd { margin: 0; color: #dcefa2; font-size: 1.4rem; font-weight: 750; }
+.scanner-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .5rem; }
+.scanner-checks section { background: #2b273a; border-radius: .55rem; padding: .65rem; }
+.scanner-checks h4, .scanner-checks dl { margin: 0; }
+.scanner-checks dl > div { display: flex; gap: .5rem; justify-content: space-between; padding-block: .25rem; }
+.scanner-checks dd { flex: 0 0 auto; margin: 0; font-size: .76rem; }
+.scanner-check--met { color: #d3c7ff; }
+.scanner-check--not_met { color: #ffd18a; }
+.scanner-check--insufficient_data { color: #c0bccc; }
+@media (max-width: 700px) {
+  .scanner-overview { grid-template-columns: minmax(0, 1fr); }
+  .scanner-history-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

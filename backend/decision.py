@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from backend.strategies import EXECUTION_INPUTS, EXTERNAL_INPUTS, STRATEGIES, assess_strategy, feature_inputs
+from backend.strategies import EXECUTION_INPUTS, EXTERNAL_INPUTS, STRATEGIES, assess_strategy, entry_diagnostics, feature_inputs
 
 
 TYPE_INPUTS = {
@@ -89,6 +89,7 @@ def scan_instrument(
         "classification": classification,
         "paper_quantity": quantity,
         "strategies": assessments,
+        "entry_diagnostics": entry_diagnostics(instrument_type, facts),
         "features": {key: facts.get(key) for key in ("relative_volume", "momentum", "trend", "pullback", "volatility")},
         "instrument_requirements": TYPE_INPUTS.get(instrument_type, ()),
         "plan": {
