@@ -13,7 +13,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from backend.decision_store import current_positions, ranked_watchlist, scan_watchlist
 from backend.instruments import instrument_reference, watchlist_symbols
-from backend.models import DailyHistorySnapshot, PaperFill, SignalOutcome, TradingSignal
+from backend.models import DailyHistorySnapshot, FundNavObservation, PaperFill, SignalOutcome, TradingSignal
 from backend.paper_accounting import Fill
 from backend.paper_store import record_fill
 from backend.swing_features import describe_coverage
@@ -31,11 +31,24 @@ def recommendations(request: HttpRequest) -> JsonResponse:
     references = instrument_reference()
     if trading_mode == "SWING":
         rows, snapshots = scan_watchlist(as_of)
+        nav_codes = [item["ins_code"] for item in references.values() if item.get("volume_unit") == "fund_units"]
+        nav_rows = {item.ins_code: item for item in FundNavObservation.objects.filter(
+            ins_code__in=nav_codes, retrieved_at__lte=as_of
+        ).order_by("ins_code", "-session_date", "-source_clock", "-retrieved_at", "-pk").distinct("ins_code")}
         for row in rows:
             snapshot = snapshots.get(references.get(row["symbol"], {}).get("ins_code"))
             row["coverage"] = describe_coverage(snapshot.bars if snapshot else [])
             row["coverage"]["source_url"] = snapshot.source_url if snapshot else None
             row["fund_research"] = fund_research(row["symbol"], references.get(row["symbol"], {}), row["coverage"])
+            nav = nav_rows.get(references.get(row["symbol"], {}).get("ins_code"))
+            if row["fund_research"] is not None:
+                row["fund_research"]["provider_nav"] = {
+                    "redemption": nav.redemption, "subscription": nav.subscription,
+                    "subscription_difference": float(Decimal(nav.subscription) / Decimal(nav.redemption) - 1),
+                    "session_date": nav.session_date.isoformat(), "source_clock": nav.source_clock,
+                    "retrieved_at_utc": nav.retrieved_at.isoformat(), "source_url": nav.source_url,
+                    "status": "OBSERVED_UNVERIFIED", "price_unit": "UNVERIFIED_NATIVE_QUOTE",
+                } if nav else None
         has_daily_history = any(row["coverage"]["accepted_sessions"] for row in rows)
         ranked = ranked_watchlist(rows)
     else:
