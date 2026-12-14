@@ -278,8 +278,8 @@ function DecisionCockpit({ report, loading, mode }) {
         </div>
         <div className="cockpit-grid">
           <div className="cockpit-list">
-            <h3>فرصت‌های پژوهشی</h3>
-            <p className="cockpit-disclaimer">ترتیب دریافتی از سامانه؛ رتبه‌بندی یا احتمال موفقیت تأیید نشده است.</p>
+            <h3>دیده‌بان شخصی · فرصت‌های پژوهشی</h3>
+            <p className="cockpit-disclaimer">نمادهای دیده‌بان شخصی؛ نمادهای فاقد هویت تأییدشده با داده ناکافی نمایش داده می‌شوند. فرصت‌های کل بازار در بخش اسکن بازار قرار دارند.</p>
             {loading ? <p role="status">در حال دریافت داده…</p> : !report ? <p role="status">داده در دسترس نیست.</p> : !visible.length ? <p>نمادی در این وضعیت وجود ندارد.</p> :
               <div className="cockpit-scroll"><table className="cockpit-table"><thead><tr><th scope="col">نماد</th><th scope="col">شرط پژوهشی</th><th scope="col">وضعیت</th></tr></thead><tbody>
               {visible.map(row => {
@@ -298,7 +298,7 @@ function DecisionCockpit({ report, loading, mode }) {
               <p className="cockpit-disclaimer">شواهد مخالف: {(plan?.contradicting_evidence ?? []).map(key => strategies[key] ?? key).join('، ') || 'شاهد مخالف ثبت نشده؛ به معنی نبود ریسک نیست.'}</p>
               <p className="cockpit-status">ورود یا خروج قابل اجرا تأیید نشده است.</p>
             </> : <p className="cockpit-disclaimer">برای مشاهده شواهد، نمادی را انتخاب کنید.</p>}
-            <div className="cockpit-actions"><a className="refresh-button" href="#trading-title">بررسی کامل پیشنهادها</a><a className="refresh-button" href="https://d.easytrader.ir/" target="_blank" rel="noopener noreferrer">EasyTrader ↗</a></div>
+            <div className="cockpit-actions">{mode === "SWING" && <a className="refresh-button" href="#market-scanner">فرصت‌های منتخب کل بازار</a>}<a className="refresh-button" href="#trading-title">بررسی کامل پیشنهادها</a><a className="refresh-button" href="https://d.easytrader.ir/" target="_blank" rel="noopener noreferrer">EasyTrader ↗</a></div>
           </div>
         </div>
         <p className="cockpit-disclaimer">داده‌ها از API پیشنهادهای معاملاتی خوانده می‌شوند؛ مالکیت فقط مربوط به سبد آزمایشی است. هیچ سفارش واقعی از این سامانه ارسال نمی‌شود.</p>
