@@ -318,3 +318,36 @@ body { background: radial-gradient(circle at 64% -10%, #143a5b 0, transparent 31
 .scanner-check--met { color: var(--accent2); }
 .scanner-check--not_met { color: var(--amber); }
 .skip-link { color: #eaf6ff; }
+
+/* Integrated research architecture — Data Mine inspired, RTL-first. */
+.architecture { margin-block: 0 1.4rem; border: 1px solid #315b7c; border-radius: 1rem; background: radial-gradient(ellipse at 50% 45%, #15334a88, transparent 70%), #0b1725; padding: clamp(.85rem, 2vw, 1.65rem); box-shadow: 0 16px 50px #0004; scroll-margin-block: 1rem; }
+.architecture > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: center; gap: .75rem; position: relative; padding-inline: 2rem; }
+.architecture > summary::-webkit-details-marker { display: none; }
+.architecture > summary h2 { margin: 0; font-size: clamp(1.15rem, 2vw, 1.75rem); text-align: center; }
+.architecture-toggle { position: absolute; inset-inline-end: 0; color: var(--accent); background: #143655; border: 1px solid #315b7c; border-radius: .4rem; inline-size: 1.9rem; text-align: center; }
+.architecture[open] .architecture-toggle { transform: rotate(180deg); }
+.architecture-description, .architecture-note { text-align: center; color: #a8c6da; margin: .35rem 0 1.1rem; font-size: .85rem; }
+.architecture-note { margin: 1rem 0 0; font-size: .76rem; }
+.architecture-modules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; }
+.architecture-module { display: flex; align-items: center; gap: .85rem; text-decoration: none; padding: .9rem 1rem; min-block-size: 6rem; border: 1px solid #6897b1; border-radius: .65rem; background: linear-gradient(155deg, #2b4a60, #1a3448 55%, #223d51); box-shadow: inset 0 1px 5px #a5d8ea33, 0 5px 12px #0005; transition: border-color .15s, background .15s; }
+.architecture-module:hover { border-color: var(--accent); background: linear-gradient(145deg, #345b73, #1d4058); }
+.architecture-module svg { flex: 0 0 2.8rem; inline-size: 2.8rem; block-size: 2.8rem; color: #e7b181; filter: drop-shadow(0 2px 2px #0008); }
+.architecture-module strong { display: block; color: #efc087; font-size: 1.05rem; line-height: 1.45; }
+.architecture-module small { display: block; color: #eaf6ff; font-size: .77rem; margin-block-start: .25rem; }
+.architecture-flow { display: grid; grid-template-columns: minmax(5rem, .75fr) minmax(0, 5fr) minmax(6rem, .9fr); align-items: center; gap: .65rem; margin-block: 1.5rem .85rem; }
+.architecture-input { text-align: center; color: #a5d8ea; font-size: 1rem; font-weight: 800; }
+.architecture-output { aspect-ratio: 1; border-radius: 50%; display: grid; place-content: center; text-align: center; padding: .65rem; color: #20150e; background: radial-gradient(circle at 30% 25%, #f8d3ad, #d49b75 55%, #93634d); box-shadow: 0 0 30px #e7a06d26; font-weight: 850; font-size: clamp(.8rem, 1.3vw, 1.15rem); }
+.architecture-pipe { position: relative; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); isolation: isolate; }
+.architecture-pipe::before { content: ''; position: absolute; inset: .4rem 0 3.2rem; z-index: -1; border-radius: 45% 45% 45% 45% / 12% 12% 12% 12%; background: repeating-linear-gradient(0deg, transparent 0 17px, #65d8ff88 18px, #65d8ff14 20px, transparent 24px), linear-gradient(180deg, #307aa1aa, #0b2338 43%, #184d70 80%, #399fcb99); box-shadow: inset 0 0 24px #59c9f444, 0 0 25px #59c9f422; }
+.architecture-stage { display: grid; grid-template-rows: 9.5rem auto; gap: .5rem; text-align: center; min-inline-size: 0; }
+.architecture-stage i { justify-self: center; inline-size: .55rem; margin-block: .4rem 0; border: 1px solid #91d9f7; background: linear-gradient(90deg, #315b7c, #b9eaff, #315b7c); box-shadow: 0 0 12px #59c9f477; }
+.architecture-stage:last-child i { border-color: #efc087; background: linear-gradient(90deg, #996447, #efc087, #996447); }
+.architecture-stage strong { display: block; color: #efc087; font-size: .87rem; }
+.architecture-stage small { color: #c7dce9; font-size: .72rem; }
+.architecture-dot { position: absolute; pointer-events: none; z-index: -1; inline-size: .4rem; block-size: .4rem; border-radius: 50%; background: #b9eaff; opacity: .48; box-shadow: 0 0 8px #59c9f4; }
+.sidebar .nav-group { color: #8ba8bc; font-size: .7rem; font-weight: 750; padding: .65rem .8rem .1rem; border-block-start: 1px solid #244562; }
+.sidebar nav a[aria-current="location"] { background: linear-gradient(270deg, #143655, #0d1b2b); color: #f1fbff; border-inline-start: 3px solid var(--accent); }
+.sidebar nav a:first-child:not([aria-current="location"]) { background: transparent; border-inline-start: 0; }
+@media (max-width: 1050px) { .architecture-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); } .architecture-flow { grid-template-columns: 1fr; } .architecture-output { aspect-ratio: auto; border-radius: .6rem; justify-self: center; padding: .5rem 1.5rem; } .architecture-stage { grid-template-rows: 7rem auto; } }
+@media (max-width: 540px) { .architecture-modules { grid-template-columns: 1fr; gap: .55rem; } .architecture-module { min-block-size: 4.5rem; } .architecture-stage strong { font-size: .75rem; } .architecture-stage small { font-size: .65rem; } }
+@media (max-width: 760px) { .sidebar nav { display: flex; grid-column: 1 / -1; overflow-x: auto; margin: 0; gap: .35rem; } .sidebar nav a { white-space: nowrap; flex: 0 0 auto; } .sidebar .nav-group { display: none; } }
