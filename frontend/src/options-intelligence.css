@@ -56,3 +56,10 @@
 .legacy-navigation { display:contents; }
 @media(max-width:850px) { .oi-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }.oi-block { padding:.65rem; } }
 @media(max-width:430px) { .options-symbols { grid-template-columns:repeat(2,minmax(0,1fr)); }.oi-metric { padding:.6rem; } }
+
+/* Kalman chart legend: match plotted series. */
+.oi-kalman-legend { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:0.75rem 1.5rem; margin:0.5rem 0; font-size:0.85rem; }
+.oi-kalman-legend > span { display:inline-flex; align-items:center; gap:0.5rem; }
+.oi-kalman-swatch { display:inline-block; width:28px; height:0; border-top:2px solid; border-radius:2px; }
+.oi-kalman-swatch.actual { border-color:#a6bacb; }
+.oi-kalman-swatch.filtered { border-color:#6ad6e6; border-top-width:3px; }

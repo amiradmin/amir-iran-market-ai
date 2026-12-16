@@ -30,7 +30,12 @@ export function OptionsKalman({symbols}) {
         {[0,1,2,3].map(i=><g key={i}><line x1="36" x2="676" y1={35+i*155/3} y2={35+i*155/3} stroke="#30485b"/><text x="34" y={31+i*155/3} fill="#a6bacb" fontSize="10" textAnchor="start">{fmt(max-i*(max-min)/3)}</text></g>)}
         <path d={path('close')} stroke="#a6bacb" strokeWidth="1.6" fill="none"/><path d={path('filtered')} stroke="#6ad6e6" strokeWidth="2.6" fill="none"/>
         <text x="36" y="215" fill="#a6bacb" fontSize="11">{formatPersianDate(points[0].session_date)}</text><text x="676" y="215" textAnchor="end" fill="#a6bacb" fontSize="11">{formatPersianDate(points.at(-1).session_date)}</text>
-      </svg><p className="oi-muted">خاکستری: قیمت پایانی · فیروزه‌ای: کالمن · واحد خام منبع</p>
+      </svg>
+      <div className="oi-kalman-legend" aria-label="راهنمای نمودار">
+        <span><i className="oi-kalman-swatch actual" aria-hidden="true"/>قیمت پایانی</span>
+        <span><i className="oi-kalman-swatch filtered" aria-hidden="true"/>فیلتر کالمن</span>
+      </div>
+      <p className="oi-muted">واحد خام منبع</p>
       <details className="oi-explainer"><summary>ارزیابی بازپخش تاریخی و مقایسه مبنا</summary>{k.retrospective?<><p>نمونه‌ها: {fmt(k.retrospective.samples)} | خطای نسبی کالمن: {pct(k.retrospective.mae_fraction)} | خطای مبنای آخرین قیمت: {pct(k.retrospective.baseline_mae_fraction)}</p><p>دقت جهت: {pct(k.retrospective.direction_accuracy)} | مبنای تکرار جهت قبل: {pct(k.retrospective.previous_direction_accuracy)} | نمونه‌های جهت: {fmt(k.retrospective.direction_samples)}</p></>:<p>داده ناکافی</p>}<p>بازپخش روی نسخه فعلی تاریخچه است؛ زمان انتشار اولیه و اصلاحات تاریخی تأیید نشده‌اند. این دقت پیش‌بینی زنده یا احتمال موفقیت نیست.</p></details>
     </>}
     <details className="oi-explainer"><summary>پایش پیش‌بینی کالمن · افق ۱ تا ۵ مشاهده</summary>
