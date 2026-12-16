@@ -120,6 +120,7 @@ class OptionsSnapshot(models.Model):
     response_sha256 = models.CharField(max_length=64)
     rejected = models.PositiveIntegerField()
     rows = models.JSONField()
+    underlying_observations = models.JSONField(default=dict)
 
     class Meta:
         ordering = ["-retrieved_at"]

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePreference } from './preferences';
 import './options-intelligence.css';
+import { OptionsScenario } from './options-scenario';
 
 export function OptionsIntelligence() {
   const [universe, setUniverse] = useState([]);
@@ -10,6 +11,7 @@ export function OptionsIntelligence() {
   const [interval, setIntervalSeconds] = usePreference('options-interval', 60);
   const [query, setQuery] = useState('');
   const [selectedOnly, setSelectedOnly] = useState(false);
+  const [scenarioId, setScenarioId] = useState(null);
   const [symbolsOpen, setSymbolsOpen] = usePreference('options-symbol-picker-open', true);
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
@@ -57,6 +59,7 @@ export function OptionsIntelligence() {
   const fmt = v => v == null ? '—' : number.format(v);
   const visibleSymbols = universe.filter(s => (!selectedOnly || ids.includes(s.code)) && normalize(s.symbol).includes(normalize(query)));
   const status = data?.status;
+  const scenarioRow = rows.find(r=>r.ins_code===scenarioId);
   const quoteCount = rows.filter(r => r.quality?.spread_fraction != null).length;
   return <section id="options-intelligence" className="panel options-panel" dir="rtl">
     <header className="oi-header">
@@ -94,10 +97,11 @@ export function OptionsIntelligence() {
         <label>تعداد در صفحه <select value={pageSize} onChange={e=>setPageSize(Number(e.target.value))}>{[25,50,100].map(n=><option key={n} value={n}>{fmt(n)}</option>)}</select></label>
       </div>
       <div className="oi-notice"><strong>تصمیم معاملاتی: <bdi>NOT_READY</bdi></strong><span>تازگی مظنه‌ها و شرایط اجرای معامله تأیید نشده‌اند. قیمت‌ها در واحد خام منبع هستند.</span>{data?.retrieved_at_utc && <small>دریافت: <bdi>{new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'medium',timeZone:'Asia/Tehran'}).format(new Date(data.retrieved_at_utc))}</bdi> (تهران) · رکوردهای ردشده: {fmt(data.rejected)}</small>}</div>
-      <div className="options-table" tabIndex={0} role="region" aria-label="جدول قراردادهای اختیار معامله"><table><thead><tr>{['نماد پایه','قرارداد','نوع','اعمال','سررسید خام','روز باقی‌مانده','آخرین معامله','تقاضا','عرضه','معاملات','سررسید','اسپرد','کیفیت داده'].map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead>
-      <tbody>{pageRows.map(r=><tr key={r.ins_code}><td>{r.underlying}</td><th scope="row">{r.symbol}</th><td><span className={'oi-type '+r.option_type}>{r.option_type==='call'?'خرید':'فروش'}</span></td><td>{fmt(r.strike_price)}</td><td><bdi>{r.expiry_raw??'—'}</bdi></td><td>{fmt(r.days_remaining_raw)}</td><td>{fmt(r.quality?.last_trade_price)}</td><td className="oi-bid">{fmt(r.bid)}</td><td className="oi-ask">{fmt(r.ask)}</td><td>{fmt(r.trade_count)}</td><td>{r.expiry_status==='REPORTED_EXPIRED'?'منقضی طبق منبع':r.expiry_status==='REPORTED_UNEXPIRED'?'منقضی نشده طبق منبع':'نامشخص'}</td><td>{r.quality?.spread_fraction==null?'—':fmt((100*r.quality.spread_fraction).toFixed(2))+'٪'}</td><td>{r.quality?.flags?.length ? <details className="oi-flags"><summary>{fmt(r.quality.flags.length)} هشدار</summary><ul>{r.quality.flags.map(f=><li key={f}><bdi>{f}</bdi></li>)}</ul></details> : '—'}</td></tr>)}</tbody></table></div>
+      <div className="options-table" tabIndex={0} role="region" aria-label="جدول قراردادهای اختیار معامله"><table><thead><tr>{['نماد پایه','قرارداد','نوع','اعمال','سررسید خام','روز باقی‌مانده','آخرین معامله','تقاضا','عرضه','معاملات','سررسید','اسپرد','کیفیت داده','تحلیل'].map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead>
+      <tbody>{pageRows.map(r=><tr key={r.ins_code}><td>{r.underlying}</td><th scope="row">{r.symbol}</th><td><span className={'oi-type '+r.option_type}>{r.option_type==='call'?'خرید':'فروش'}</span></td><td>{fmt(r.strike_price)}</td><td><bdi>{r.expiry_raw??'—'}</bdi></td><td>{fmt(r.days_remaining_raw)}</td><td>{fmt(r.quality?.last_trade_price)}</td><td className="oi-bid">{fmt(r.bid)}</td><td className="oi-ask">{fmt(r.ask)}</td><td>{fmt(r.trade_count)}</td><td>{r.expiry_status==='REPORTED_EXPIRED'?'منقضی طبق منبع':r.expiry_status==='REPORTED_UNEXPIRED'?'منقضی نشده طبق منبع':'نامشخص'}</td><td>{r.quality?.spread_fraction==null?'—':fmt((100*r.quality.spread_fraction).toFixed(2))+'٪'}</td><td>{r.quality?.flags?.length ? <details className="oi-flags"><summary>{fmt(r.quality.flags.length)} هشدار</summary><ul>{r.quality.flags.map(f=><li key={f}><bdi>{f}</bdi></li>)}</ul></details> : '—'}</td><td><button type="button" onClick={()=>setScenarioId(r.ins_code)}>جزئیات</button></td></tr>)}</tbody></table></div>
       {rows.length>0 && <nav className="options-pagination" aria-label="صفحه‌های قراردادهای اختیار معامله"><button type="button" disabled={currentPage===1} onClick={()=>setPage(1)}>اول</button><button type="button" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>قبلی</button><span aria-live="polite">صفحه {fmt(currentPage)} از {fmt(pageCount)} · {fmt(offset+1)} تا {fmt(Math.min(offset+pageSize,rows.length))} از {fmt(rows.length)}</span><button type="button" disabled={currentPage===pageCount} onClick={()=>setPage(currentPage+1)}>بعدی</button><button type="button" disabled={currentPage===pageCount} onClick={()=>setPage(pageCount)}>آخر</button></nav>}
       {!rows.length && <p className="oi-empty">{!data?'در حال دریافت قراردادها…':!ids.length?'نمادهای موردنظر را انتخاب کنید.':'قراردادی در داده موجود با این فیلتر یافت نشد.'}</p>}
+      {scenarioRow && <OptionsScenario row={scenarioRow} onClose={()=>setScenarioId(null)}/>}
       <details className="oi-explainer"><summary>راهنمای کیفیت داده و محدودیت‌ها</summary><p>قیمت آخر بدون معامله گزارش‌شده نمایش داده نمی‌شود. اسپرد از دو مظنه معتبر محاسبه می‌شود؛ عدم انقضا به معنای قابل معامله بودن نیست. رتبه‌بندی و سیگنال تا تأیید داده و ارزیابی تاریخی غیرفعال هستند. هیچ سفارش خودکاری ثبت نمی‌شود.</p></details>
     </section>
   </section>;

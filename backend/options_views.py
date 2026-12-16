@@ -4,6 +4,7 @@ from django.views.decorators.http import require_GET
 from backend.options_feed import code
 from backend.options_history import latest, health
 from backend.options_quality import assess
+from backend.options_quantitative import research_context
 
 @require_GET
 @never_cache
@@ -20,8 +21,11 @@ def scan(request):
         item = universe.setdefault(row["underlying_code"], {"code": row["underlying_code"], "symbol": row["underlying"], "count": 0})
         item["count"] += 1
     rows = [{**r, "quality": assess(r, status)} for r in source["rows"] if r["underlying_code"] in selected and (kind == "both" or r["option_type"] == kind)]
+    observations = source.get("underlying_observations", {})
+    for row in rows:
+        row["quantitative"] = research_context(row, observations)
     return JsonResponse({
-        **{k: v for k, v in source.items() if k != "rows"},
+        **{k: v for k, v in source.items() if k not in ("rows", "underlying_observations")},
         "status": status, "decision": "NOT_READY", "chain_status": "SOURCE_REPORTED",
         "universe": sorted(universe.values(), key=lambda x: (x["symbol"], x["code"])),
         "contract_count": len(source["rows"]),
@@ -34,3 +38,20 @@ def scan(request):
 @never_cache
 def collector_health(request):
     return JsonResponse(health())
+
+@require_GET
+@never_cache
+def scenario(request):
+    from backend.options_quantitative import black_scholes, implied_volatility
+    try:
+        s,k,t,r,v,q = (float(request.GET[name]) for name in ("spot","strike","years","rate","volatility","dividend"))
+        side = request.GET["side"]
+        values = black_scholes(s,k,t,r,v,side,q)
+        premium = request.GET.get("premium")
+        iv = implied_volatility(s,k,t,r,float(premium),side,q) if premium else None
+    except (KeyError, ValueError, OverflowError, ZeroDivisionError):
+        return JsonResponse({"error":"INVALID_SCENARIO"},status=400)
+    ratio = s/k if side == "call" else k/s
+    return JsonResponse({"status":"HYPOTHETICAL_SCENARIO","decision":"NOT_READY",
+        "moneyness":"ATM" if abs(s-k)/k <= .01 else "ITM" if ratio>1 else "OTM",
+        "atm_band_fraction":.01,"values":values,"implied_volatility":iv})

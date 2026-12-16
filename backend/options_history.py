@@ -2,14 +2,21 @@ from datetime import datetime, timezone
 from django.db import DatabaseError
 from backend.models import OptionsSnapshot
 from backend.options_feed import snapshot
+from backend.market_watch import market_snapshot, SOURCE_URL as MARKET_URL
 
 def collect_once():
     source, status = snapshot()
     if status != "OBSERVED" or not source or not source["rows"]:
         return None
+    observed, market_status = market_snapshot()
+    underlying = {}
+    if observed and market_status == 'OBSERVED':
+        wanted = {r['underlying_code'] for r in source['rows']}
+        underlying = {'retrieved_at_utc': observed.retrieved_at.isoformat(), 'source_url': MARKET_URL,
+                      'response_sha256': observed.response_sha256, 'rows': {r['ins_code']: r for r in observed.rows if r['ins_code'] in wanted}}
     record, created = OptionsSnapshot.objects.get_or_create(
         retrieved_at=datetime.fromisoformat(source["retrieved_at_utc"]),
-        defaults={k: source[k] for k in ("source_url", "response_sha256", "rejected", "rows")},
+        defaults={**{k: source[k] for k in ("source_url", "response_sha256", "rejected", "rows")}, "underlying_observations": underlying},
     )
     return record, created
 
@@ -28,6 +35,7 @@ def latest():
         "response_sha256": record.response_sha256, "source_url": record.source_url,
         "rejected": record.rejected, "snapshot_id": record.pk,
         "snapshot_age_seconds": round(age),
+        "underlying_observations": record.underlying_observations,
     }, "OBSERVED" if age <= 120 else "STALE"
 
 def health():
