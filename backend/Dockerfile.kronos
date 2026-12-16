@@ -1,0 +1,10 @@
+FROM python:3.11-slim
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN git clone https://github.com/shiyu-coder/Kronos.git /opt/kronos && git -C /opt/kronos checkout 67b630e67f6a18c9e9be918d9b4337c960db1e9a
+COPY backend/requirements.txt .
+RUN pip install --no-cache-dir torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir -r /opt/kronos/requirements.txt -r requirements.txt
+COPY backend/ backend/
+COPY config/watchlist.json config/tsetmc_instruments.json config/
+ENV PYTHONPATH=/opt/kronos:/app DJANGO_SETTINGS_MODULE=backend.settings PYTHONDONTWRITEBYTECODE=1
+CMD ["python","-m","django","collect_kronos","--loop"]

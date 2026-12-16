@@ -61,6 +61,25 @@ services:
       backend:
         condition: service_healthy
     restart: unless-stopped
+  kronos-worker:
+    profiles: ["kronos"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.kronos
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-market}
+      PGUSER: ${POSTGRES_USER:-market}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      KRONOS_DEVICE: ${KRONOS_DEVICE:-cpu}
+      HF_HOME: /model-cache
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - kronos-cache:/model-cache
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
   frontend:
     build: ./frontend
     ports:
@@ -74,3 +93,4 @@ services:
       retries: 6
 volumes:
   market-db:
+  kronos-cache:

@@ -74,4 +74,4 @@ def forecast_status(request):
     identity = request.GET.get("underlying")
     if not code(identity):
         return JsonResponse({"error":"INVALID_UNDERLYING"},status=400)
-    return JsonResponse(summary(identity))
+    return JsonResponse({**summary(identity), 'kronos': summary(identity, 'kronos_mini_calendar_v1')})

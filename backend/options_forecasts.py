@@ -63,8 +63,8 @@ def process_snapshot(snapshot):
             OptionsKalmanForecast.objects.get_or_create(ins_code=snapshot.ins_code,version=VERSION,origin_session=last_day,horizon=h,
                 defaults={"created_at":now,"origin_snapshot":snapshot,"origin_close":float(last_close),"predicted_close":estimate})
 
-def summary(code):
-    records=list(OptionsKalmanForecast.objects.filter(ins_code=code,version=VERSION).order_by("-origin_session","horizon")[:2500])
+def summary(code, version=VERSION):
+    records=list(OptionsKalmanForecast.objects.filter(ins_code=code,version=version).order_by("-origin_session","horizon")[:2500])
     rows=[]
     for h in range(1,6):
         group=[r for r in records if r.horizon==h]
@@ -76,5 +76,5 @@ def summary(code):
                      "baseline_mae_fraction":sum(abs(r.origin_close-r.actual_close)/r.origin_close for r in evaluated)/n if n else None,
                      "direction_samples":len(directional),
                      "direction_accuracy":sum((r.predicted_close-r.origin_close)*(r.actual_close-r.origin_close)>0 for r in directional)/len(directional) if directional else None})
-    return {"status":"SHADOW_RESEARCH","decision":"NOT_READY","forecast_status":"NOT_READY","version":VERSION,
+    return {"status":"SHADOW_RESEARCH","decision":"NOT_READY","forecast_status":"NOT_READY","version":version,
             "calendar_status":"UNVERIFIED","horizon_unit":"observed_traded_bars","horizons":rows}
