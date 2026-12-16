@@ -1,0 +1,12 @@
+.options-panel { margin-block: 1rem; padding: 1rem; }
+.options-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin-block:1rem; }
+.options-symbols { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:.5rem; }
+.options-symbols label { display:flex; align-items:center; gap:.5rem; padding:.65rem; border:1px solid currentColor; border-radius:.5rem; }
+.options-table { overflow-x:auto; }
+.options-table table { width:100%; }
+.options-controls input,.options-controls select,.options-controls button { font:inherit; padding:.45rem; }
+
+.options-pagination { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.75rem; margin-block:1rem; }
+.options-pagination button { font:inherit; padding:.45rem .8rem; }
+.options-pagination button:disabled { opacity:.45; cursor:not-allowed; }
+.legacy-navigation { display:contents; }
