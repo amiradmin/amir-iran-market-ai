@@ -5,3 +5,8 @@
 .options-table { overflow-x:auto; }
 .options-table table { width:100%; }
 .options-controls input,.options-controls select,.options-controls button { font:inherit; padding:.45rem; }
+
+.options-pagination { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.75rem; margin-block:1rem; }
+.options-pagination button { font:inherit; padding:.45rem .8rem; }
+.options-pagination button:disabled { opacity:.45; cursor:not-allowed; }
+.legacy-navigation { display:contents; }

@@ -125,7 +125,7 @@ const architectureIcons = {
   risk: <><path d="M12 2 3 6v6c0 5 5 9 9 10 4-1 9-5 9-10V6zM8 12h8M12 8v8"/></>,
 };
 function Architecture({ onOpenMarket }) {
-  const [open, setOpen] = usePreference('architecture-open', true);
+  const [open, setOpen] = usePreference('architecture-options-layout-open', false);
   const stages = [['۱', 'اعتبار داده'], ['۲', 'غربالگری'], ['۳', 'تحلیل شواهد'], ['۴', 'کنترل ریسک']];
   const renderModule = (item) => (
     <a key={item.icon} className="architecture-module" href={item.href} onClick={(event) => {
@@ -167,7 +167,8 @@ function Dashboard() {
   const [database, setDatabase] = useState('checking');
   const [marketRows, setMarketRows] = useState(undefined);
   const [report, setReport] = useState(undefined);
-  const [showMarket, setShowMarket] = usePreference('market-data-open', window.location.hash === '#market-data');
+  const [showMarket, setShowMarket] = usePreference('options-layout-market-open', window.location.hash === '#market-data');
+  const [showLegacy, setShowLegacy] = usePreference('options-layout-legacy-visible', false);
   const [refresh, setRefresh] = useState(0);
   const [selectedSymbol, setSelectedSymbol] = usePreference('selected-market-symbol', null);
   const [sortOrder, setSortOrder] = useState('watchlist');
@@ -195,6 +196,7 @@ function Dashboard() {
   }, []);
 
   useEffect(() => {
+    if (!showLegacy) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
     readJson('/api/intelligence', signal).then(
@@ -202,10 +204,10 @@ function Dashboard() {
       () => { if (!controller.signal.aborted) setReport(null); },
     );
     return () => controller.abort();
-  }, [refresh]);
+  }, [refresh, showLegacy]);
 
   useEffect(() => {
-    if (!showMarket) return undefined;
+    if (!showLegacy || !showMarket) return undefined;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
     readJson('/api/watchlist/market-data', signal).then(
@@ -213,7 +215,7 @@ function Dashboard() {
       () => { if (!controller.signal.aborted) setMarketRows(null); },
     );
     return () => controller.abort();
-  }, [refresh, showMarket]);
+  }, [refresh, showMarket, showLegacy]);
 
   const available = marketRows?.filter((row) => row.status === 'ok') ?? [];
 
@@ -248,6 +250,8 @@ function Dashboard() {
           <nav aria-label="بخش‌های داشبورد">
             <span className="nav-group">مرکز تصمیم‌گیری</span>
             <a href="#options-intelligence"><span aria-hidden="true">⌕</span> نوسان‌گیری اختیار معامله</a>
+            <button type="button" className="decision-filter" aria-expanded={showLegacy} aria-controls="legacy-navigation" onClick={() => setShowLegacy(v => !v)}>{showLegacy ? "پنهان کردن بخش‌های قبلی" : "نمایش بخش‌های قبلی"}</button>
+            {showLegacy && <div id="legacy-navigation" className="legacy-navigation">
             <a href="#architecture"><span aria-hidden="true">▦</span> معماری سامانه</a>
             <span className="nav-group">تحلیل و غربالگری</span>
             <a href="#trading-recommendations"><span aria-hidden="true">◉</span> پیشنهادهای معاملاتی</a>
@@ -257,6 +261,7 @@ function Dashboard() {
             <span className="nav-group">ارزیابی و مدیریت ریسک</span>
             <a href="#signal-history" onClick={() => { const el = document.getElementById("signal-history"); if (el) el.open = true; }}><span aria-hidden="true">◷</span> تاریخچه سیگنال‌ها</a>
             <a href="#paper-portfolio" onClick={() => { const el = document.getElementById("paper-portfolio"); if (el) el.open = true; }}><span aria-hidden="true">◇</span> سبد آزمایشی</a>
+            </div>}
             <a href="#system"><span aria-hidden="true">◉</span> وضعیت سامانه</a>
           </nav>
           <section id="system" className="system-panel" aria-labelledby="system-heading">
@@ -274,12 +279,14 @@ function Dashboard() {
               <h1>مرکز معاملات کوتاه‌مدت</h1>
               <p>بررسی فرصت‌ها، زمان ورود و خروج، و ریسک پیش از معاملهٔ دستی</p>
             </div>
-            <button className="refresh-button" onClick={refreshMarket} disabled={report === undefined}>
+            <button className="refresh-button" onClick={refreshMarket} disabled={showLegacy && report === undefined}>
               <span aria-hidden="true">↻</span> به‌روزرسانی
             </button>
           </header>
 
           <OptionsIntelligence />
+          <button type="button" className="decision-filter" aria-expanded={showLegacy} onClick={() => setShowLegacy(v => !v)}>{showLegacy ? "پنهان کردن امکانات قبلی بازار" : "نمایش امکانات قبلی بازار"}</button>
+          {showLegacy && <>
           <Architecture onOpenMarket={() => setShowMarket(true)} />
           <TradingDashboard refresh={refresh} />
 
@@ -313,6 +320,7 @@ function Dashboard() {
               <InstrumentDetail row={selected} finding={findings.find((finding) => finding.symbol === selected?.symbol)} />
             </div>
           </details>
+          </>}
         </main>
       </div>
     </>
