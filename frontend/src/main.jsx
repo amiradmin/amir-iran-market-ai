@@ -6,6 +6,7 @@ import { formatPersianDate, formatPersianUtcTimestamp } from './dates';
 import { TradingDashboard } from './trading';
 import { usePreference } from './preferences';
 import { MarketWatch } from './market-watch';
+import { OptionsIntelligence } from './options-intelligence';
 import './style.css';
 
 const healthLabels = {
@@ -246,6 +247,7 @@ function Dashboard() {
           </div>
           <nav aria-label="بخش‌های داشبورد">
             <span className="nav-group">مرکز تصمیم‌گیری</span>
+            <a href="#options-intelligence"><span aria-hidden="true">⌕</span> نوسان‌گیری اختیار معامله</a>
             <a href="#architecture"><span aria-hidden="true">▦</span> معماری سامانه</a>
             <span className="nav-group">تحلیل و غربالگری</span>
             <a href="#trading-recommendations"><span aria-hidden="true">◉</span> پیشنهادهای معاملاتی</a>
@@ -277,6 +279,7 @@ function Dashboard() {
             </button>
           </header>
 
+          <OptionsIntelligence />
           <Architecture onOpenMarket={() => setShowMarket(true)} />
           <TradingDashboard refresh={refresh} />
 
