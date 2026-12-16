@@ -61,12 +61,12 @@ export function OptionsIntelligence() {
       <label>فاصله اسکن <select value={interval} onChange={e => setIntervalSeconds(Number(e.target.value))}><option value={30}>۳۰ ثانیه</option><option value={60}>۱ دقیقه</option><option value={300}>۵ دقیقه</option></select></label>
       <button onClick={() => setRevision(v => v+1)}>اسکن مجدد</button>
     </div>
-    <p role="status">{!data ? 'در حال دریافت داده' : data.status === 'OBSERVED' ? 'داده منبع دریافت شد؛ تازگی معاملات تأیید نشده' : data.status === 'STALE' ? 'داده ذخیره‌شده قدیمی است' : 'منبع اختیار معامله در دسترس نیست'} — تصمیم معاملاتی: <bdi>NOT_READY</bdi></p>
+    <p role="status">{!data ? 'در حال دریافت داده' : data.status === 'OBSERVED' ? 'داده منبع دریافت شد؛ تازگی معاملات تأیید نشده (داده ذخیره‌شده)' : data.status === 'STALE' ? 'داده ذخیره‌شده قدیمی است' : 'منبع اختیار معامله در دسترس نیست'} — تصمیم معاملاتی: <bdi>NOT_READY</bdi></p>
     {data?.retrieved_at_utc && <p>زمان دریافت: <bdi>{data.retrieved_at_utc}</bdi> | رکوردهای ردشده: {data.rejected}</p>}
     <p>قراردادهای نمایش داده شده: {rows.length} | قیمت‌ها در واحد خام منبع هستند.</p>
-    <div className="options-table"><table><thead><tr>{['نماد پایه','قرارداد','نوع','اعمال','سررسید خام','روز باقی‌مانده','آخرین قیمت','خرید','فروش','معاملات','وضعیت سررسید'].map(t => <th key={t}>{t}</th>)}</tr></thead>
-      <tbody>{rows.map(r => <tr key={r.ins_code}><td>{r.underlying}</td><td>{r.symbol}</td><td>{r.option_type === 'call' ? 'خرید' : 'فروش'}</td>{[r.strike_price,r.expiry_raw,r.days_remaining_raw,r.last_price,r.bid,r.ask,r.trade_count].map((v,i)=><td key={i}>{v ?? '—'}</td>)}<td>{r.expiry_status === 'REPORTED_EXPIRED' ? 'منقضی طبق منبع' : r.expiry_status === 'REPORTED_UNEXPIRED' ? 'منقضی نشده طبق منبع' : 'نامشخص'}</td></tr>)}</tbody></table></div>
+    <div className="options-table"><table><thead><tr>{['نماد پایه','قرارداد','نوع','اعمال','سررسید خام','روز باقی‌مانده','آخرین قیمت','خرید','فروش','معاملات','وضعیت سررسید','اسپرد','کیفیت داده'].map(t => <th key={t}>{t}</th>)}</tr></thead>
+      <tbody>{rows.map(r => <tr key={r.ins_code}><td>{r.underlying}</td><td>{r.symbol}</td><td>{r.option_type === 'call' ? 'خرید' : 'فروش'}</td>{[r.strike_price,r.expiry_raw,r.days_remaining_raw,r.quality?.last_trade_price,r.bid,r.ask,r.trade_count].map((v,i)=><td key={i}>{v ?? '—'}</td>)}<td>{r.expiry_status === 'REPORTED_EXPIRED' ? 'منقضی طبق منبع' : r.expiry_status === 'REPORTED_UNEXPIRED' ? 'منقضی نشده طبق منبع' : 'نامشخص'}</td><td>{r.quality?.spread_fraction == null ? '—' : (100*r.quality.spread_fraction).toFixed(2)+'%'}</td><td><bdi>{r.quality?.flags?.join(', ') || '—'}</bdi></td></tr>)}</tbody></table></div>
     {data && !rows.length && <p>{!ids.length ? 'نمادهای موردنظر را انتخاب کنید.' : 'قراردادی در داده موجود با این فیلتر یافت نشد.'}</p>}
-    <p>عدم انقضا به معنای قابل معامله بودن نیست. رتبه‌بندی و سیگنال تا تأیید داده و ارزیابی تاریخی غیرفعال هستند.</p>
+    <p>قیمت آخر بدون معامله گزارش‌شده نمایش داده نمی‌شود. اسپرد فقط از دو مظنه معتبر محاسبه می‌شود؛ تازگی مظنه‌ها تأیید نشده است. عدم انقضا به معنای قابل معامله بودن نیست. رتبه‌بندی و سیگنال تا تأیید داده و ارزیابی تاریخی غیرفعال هستند.</p>
   </section>;
 }

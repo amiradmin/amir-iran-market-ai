@@ -32,6 +32,20 @@ services:
       interval: 10s
       timeout: 6s
       retries: 6
+  options-collector:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-market}
+      PGUSER: ${POSTGRES_USER:-market}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    command: ["python", "-m", "django", "collect_options", "--loop", "--interval", "${OPTIONS_INTERVAL_SECONDS:-60}"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
   frontend:
     build: ./frontend
     ports:

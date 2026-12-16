@@ -48,6 +48,8 @@ def normalize(payload):
                 "expiry_status": "REPORTED_EXPIRED" if days is not None and days < 0 else "REPORTED_UNEXPIRED" if days is not None else "UNKNOWN",
                 "last_price": price("pDrCotVal_" + suffix),
                 "bid": price("pMeDem_" + suffix), "ask": price("pMeOf_" + suffix),
+                "bid_size": parse_quantity(pair.get("qTitMeDem_" + suffix)),
+                "ask_size": parse_quantity(pair.get("qTitMeOf_" + suffix)),
                 "trade_count": parse_quantity(pair.get("zTotTran_" + suffix)),
                 "volume": parse_quantity(pair.get("qTotTran5J_" + suffix)),
                 "open_interest": parse_quantity(pair.get("oP_" + suffix)),

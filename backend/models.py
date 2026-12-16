@@ -111,3 +111,15 @@ class FundNavObservation(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["ins_code", "-retrieved_at"], name="fund_nav_latest_idx")]
+
+
+class OptionsSnapshot(models.Model):
+    """Append-only source observation; retrieval time is not exchange event time."""
+    retrieved_at = models.DateTimeField(unique=True)
+    source_url = models.URLField()
+    response_sha256 = models.CharField(max_length=64)
+    rejected = models.PositiveIntegerField()
+    rows = models.JSONField()
+
+    class Meta:
+        ordering = ["-retrieved_at"]
