@@ -46,6 +46,21 @@ services:
       backend:
         condition: service_healthy
     restart: unless-stopped
+  options-history-collector:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-market}
+      PGUSER: ${POSTGRES_USER:-market}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PYTHONUNBUFFERED: "1"
+    command: ["python", "-m", "django", "collect_options_history", "--loop"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
   frontend:
     build: ./frontend
     ports:

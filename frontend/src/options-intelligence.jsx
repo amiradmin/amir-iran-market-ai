@@ -89,6 +89,12 @@ export function OptionsIntelligence() {
         {!visibleSymbols.length && <p className="oi-muted">نمادی برای نمایش وجود ندارد.</p>}
       </div>}
     </section>
+    <details className="oi-block oi-explainer"><summary>نوسان تاریخی دارایی‌های منتخب · HV / EWMA</summary>
+      <p>برآورد پژوهشی سالانه بر اساس ۲۵۲ جلسه فرضی؛ تقویم و تازگی تاریخچه تأیید نشده است.</p>
+      <div className="options-table"><table><thead><tr>{['نماد','جلسات پیوسته','آخرین جلسه','HV10','HV20','HV60','EWMA'].map(t=><th key={t} scope="col">{t}</th>)}</tr></thead><tbody>
+      {active.map(s=>{const v=s.volatility;return <tr key={s.code}><th scope="row">{s.symbol}</th><td>{fmt(v?.continuous_sessions)}</td><td>{v?.last_session??'—'}</td>{['hv10','hv20','hv60','ewma'].map(k=><td key={k}>{v?.[k]==null?'—':fmt((v[k]*100).toFixed(2))+'٪'}</td>)}</tr>})}
+      </tbody></table></div>
+    </details>
     <section className="oi-block">
       <div className="oi-section-head"><div><span className="oi-eyebrow">۰۲ / زنجیره اختیار</span><h3>قراردادهای منتخب</h3></div><button type="button" className="oi-button oi-primary" onClick={()=>setRevision(v=>v+1)}>↻ به‌روزرسانی</button></div>
       <div className="options-controls oi-toolbar">

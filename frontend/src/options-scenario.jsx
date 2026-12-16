@@ -15,10 +15,14 @@ export function OptionsScenario({row,onClose}) {
     return ()=>controller.abort();
   },[revision,row.ins_code]);
   const obs=row.quantitative?.underlying_observation;
+  const hv=row.quantitative?.historical_volatility;
+  const hv20=hv?.hv20;
   return <section className="oi-block"><div className="oi-section-head"><h3>تحلیل پژوهشی {row.symbol}</h3><button type="button" onClick={onClose}>بستن</button></div>
     <p>قیمت پایه مشاهده‌شده: {obs?.last_price??'—'} | تاریخ منبع: {obs?.source_date??'—'} | زمان منبع: {obs?.source_time??'—'}</p>
     <p>قیمت اعمال خام: {row.strike_price??'—'} | روز باقی‌مانده گزارش‌شده: {row.days_remaining_raw??'—'}</p>
     <p className="oi-muted">مشاهدات بالا ورودی خودکار مدل نیستند. سناریوی اروپایی فرضی با واحد مشترک، نرخ و نوسان واردشده توسط کاربر؛ نه ارزش‌گذاری زنده.</p>
+    <p>HV20 پژوهشی: {hv20==null?'داده ناکافی':(hv20*100).toFixed(2)+'٪'} | آخرین جلسه: {hv?.last_session??'—'}</p>
+    {hv20!=null && hv20>0 && <button type="button" onClick={()=>{setForm(f=>({...f,volatility:String(hv20*100)}));setResult(null);setRevision(0);setBusy(false);}}>استفاده از HV20 در سناریوی فرضی</button>}
     <form className="options-controls" onSubmit={e=>{e.preventDefault();setRevision(n=>n+1);}}>
       {Object.entries({spot:'قیمت پایه فرضی',strike:'قیمت اعمال فرضی',days:'روز تا سررسید',rate:'نرخ سالانه ٪',volatility:'نوسان سالانه ٪',dividend:'بازده نقدی سالانه ٪',premium:'قیمت اختیار فرضی (اختیاری)'}).map(([k,label])=><label key={k}>{label}<input type="number" step="any" required={k!=='premium'} value={form[k]} onChange={e=>{setForm(f=>({...f,[k]:e.target.value}));setResult(null);setRevision(0);setBusy(false);}}/></label>)}
       <button type="submit" className="oi-primary" disabled={busy}>محاسبه سناریو</button>

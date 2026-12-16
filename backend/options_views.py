@@ -5,6 +5,8 @@ from backend.options_feed import code
 from backend.options_history import latest, health
 from backend.options_quality import assess
 from backend.options_quantitative import research_context
+from backend.options_volatility import volatility_by_code
+from django.utils import timezone
 
 @require_GET
 @never_cache
@@ -22,8 +24,12 @@ def scan(request):
         item["count"] += 1
     rows = [{**r, "quality": assess(r, status)} for r in source["rows"] if r["underlying_code"] in selected and (kind == "both" or r["option_type"] == kind)]
     observations = source.get("underlying_observations", {})
+    volatility = volatility_by_code(set(universe), timezone.now())
+    for key, item in universe.items():
+        item["volatility"] = volatility[key]
     for row in rows:
         row["quantitative"] = research_context(row, observations)
+        row["quantitative"]["historical_volatility"] = volatility[row["underlying_code"]]
     return JsonResponse({
         **{k: v for k, v in source.items() if k not in ("rows", "underlying_observations")},
         "status": status, "decision": "NOT_READY", "chain_status": "SOURCE_REPORTED",
