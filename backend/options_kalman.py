@@ -16,7 +16,7 @@ Q_SLOPE = 0.000001
 R = 0.0004
 WARMUP = 20
 
-def describe_kalman(bars, today):
+def describe_kalman(bars, today, *, shadow=False):
     suffix = continuous_observations(bars, today)
     result = {"status":"INSUFFICIENT_DATA","decision":"NOT_READY","forecast_status":"NOT_READY",
               "version":VERSION,"continuous_sessions":len(suffix),"last_session":None,
@@ -57,6 +57,8 @@ def describe_kalman(bars, today):
     result.update(status="RESEARCH_ONLY",last_session=suffix[-1][0].isoformat(),
                   trend="UP" if slope_fraction>.001 else "DOWN" if slope_fraction<-.001 else "FLAT",
                   slope_fraction=slope_fraction,points=points[-60:])
+    if shadow:
+        result["shadow_estimates"] = {h: exp(level+h*slope) for h in range(1,6)}
     if errors:
         result["retrospective"]={"samples":len(errors),"mae_fraction":sum(errors)/len(errors),
             "baseline_mae_fraction":sum(baseline)/len(baseline),"direction_samples":len(hits),

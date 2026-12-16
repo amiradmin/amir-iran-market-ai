@@ -124,3 +124,25 @@ class OptionsSnapshot(models.Model):
 
     class Meta:
         ordering = ["-retrieved_at"]
+
+
+class OptionsKalmanForecast(models.Model):
+    """Shadow forecast, immutable origin and first eligible observed outcome."""
+    ins_code = models.CharField(max_length=32)
+    version = models.CharField(max_length=40)
+    origin_session = models.DateField()
+    horizon = models.PositiveSmallIntegerField()
+    created_at = models.DateTimeField()
+    origin_snapshot = models.ForeignKey(DailyHistorySnapshot, on_delete=models.PROTECT, related_name="kalman_origins")
+    origin_close = models.FloatField()
+    predicted_close = models.FloatField()
+    outcome_snapshot = models.ForeignKey(DailyHistorySnapshot, on_delete=models.PROTECT, null=True, related_name="kalman_outcomes")
+    outcome_session = models.DateField(null=True)
+    actual_close = models.FloatField(null=True)
+    evaluated_at = models.DateTimeField(null=True)
+    state = models.CharField(max_length=24, default="PENDING")
+    reason = models.CharField(max_length=64, default="")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["ins_code", "version", "origin_session", "horizon"], name="unique_options_kalman_origin")]
+        indexes = [models.Index(fields=["ins_code", "version", "-origin_session"], name="options_kalman_origin_idx")]

@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React,{useState,useEffect} from 'react';
 const fmt=(x)=>x==null?'—':Number(x).toLocaleString('fa-IR',{maximumFractionDigits:2});
 const pct=x=>x==null?'—':fmt(x*100)+'٪';
 const labels={UP:'صعودی',DOWN:'نزولی',FLAT:'خنثی'};
@@ -6,6 +6,15 @@ export function OptionsKalman({symbols}) {
   const [chosen,setChosen]=useState(null);
   const selected=symbols.find(s=>s.code===chosen)??symbols[0];
   const k=selected?.kalman;
+  const [shadow,setShadow]=useState(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    setShadow(null);
+    if(!selected?.code)return;
+    const update=()=>fetch('/api/options/forecast-status?underlying='+encodeURIComponent(selected.code),{signal:controller.signal,cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(r=>{if(!controller.signal.aborted)setShadow(r);}).catch(()=>{if(!controller.signal.aborted)setShadow(null);});
+    update(); const timer=setInterval(update,60000);
+    return ()=>{clearInterval(timer);controller.abort();};
+  },[selected?.code]);
   const points=k?.points??[];
   const values=points.flatMap(p=>[p.close,p.filtered]);
   const min=Math.min(...values),max=Math.max(...values);
@@ -23,6 +32,11 @@ export function OptionsKalman({symbols}) {
       </svg><p className="oi-muted">خاکستری: قیمت پایانی · فیروزه‌ای: کالمن · واحد خام منبع</p>
       <details className="oi-explainer"><summary>ارزیابی بازپخش تاریخی و مقایسه مبنا</summary>{k.retrospective?<><p>نمونه‌ها: {fmt(k.retrospective.samples)} | خطای نسبی کالمن: {pct(k.retrospective.mae_fraction)} | خطای مبنای آخرین قیمت: {pct(k.retrospective.baseline_mae_fraction)}</p><p>دقت جهت: {pct(k.retrospective.direction_accuracy)} | مبنای تکرار جهت قبل: {pct(k.retrospective.previous_direction_accuracy)} | نمونه‌های جهت: {fmt(k.retrospective.direction_samples)}</p></>:<p>داده ناکافی</p>}<p>بازپخش روی نسخه فعلی تاریخچه است؛ زمان انتشار اولیه و اصلاحات تاریخی تأیید نشده‌اند. این دقت پیش‌بینی زنده یا احتمال موفقیت نیست.</p></details>
     </>}
+    <details className="oi-explainer"><summary>پایش پیش‌بینی کالمن · افق ۱ تا ۵ مشاهده</summary>
+      <p>پیش‌بینی‌ها پیش از تاریخ هدف در پایگاه داده ثبت می‌شوند. تا تأیید تقویم و ارزیابی کافی، قیمت‌های آینده نمایش داده نمی‌شوند.</p>
+      {shadow?.horizons?<div className="options-table"><table><thead><tr>{['افق','در انتظار','ارزیابی شده','رد شده','خطای کالمن','خطای مبنا','دقت جهت'].map(s=><th key={s}>{s}</th>)}</tr></thead><tbody>{shadow.horizons.map(h=><tr key={h.horizon}><td>{fmt(h.horizon)}</td><td>{fmt(h.pending)}</td><td>{fmt(h.evaluated)}</td><td>{fmt(h.rejected)}</td><td>{pct(h.mae_fraction)}</td><td>{pct(h.baseline_mae_fraction)}</td><td>{pct(h.direction_accuracy)}</td></tr>)}</tbody></table></div>:<p>داده پایش در دسترس نیست.</p>}
+      <p className="oi-muted">افق‌ها تعداد مشاهدات معاملاتی ثبت‌شده هستند، نه جلسات تقویمی تأییدشده. دقت جهت احتمال موفقیت نیست.</p>
+    </details>
     <p className="oi-muted">تقویم بازار و تازگی تاریخچه تأیید نشده‌اند. روند براساس شیب فیلتر با آستانه پژوهشی ۰٫۱٪ است. پیش‌بینی و تصمیم معاملاتی NOT_READY.</p>
   </section>;
 }

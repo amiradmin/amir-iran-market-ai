@@ -65,3 +65,13 @@ def scenario(request):
     return JsonResponse({"status":"HYPOTHETICAL_SCENARIO","decision":"NOT_READY",
         "moneyness":"ATM" if abs(s-k)/k <= .01 else "ITM" if ratio>1 else "OTM",
         "atm_band_fraction":.01,"values":values,"implied_volatility":iv})
+
+
+@require_GET
+@never_cache
+def forecast_status(request):
+    from backend.options_forecasts import summary
+    identity = request.GET.get("underlying")
+    if not code(identity):
+        return JsonResponse({"error":"INVALID_UNDERLYING"},status=400)
+    return JsonResponse(summary(identity))

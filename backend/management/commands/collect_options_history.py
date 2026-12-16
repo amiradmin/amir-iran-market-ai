@@ -8,6 +8,7 @@ from django.db import DatabaseError, close_old_connections
 from backend.models import OptionsSnapshot, DailyHistorySnapshot
 from backend.decision_store import latest_snapshots
 from backend.tsetmc import fetch_history
+from backend.options_forecasts import process_snapshot
 
 class Command(BaseCommand):
     help="Collect daily history for discovered options underlyings."
@@ -61,8 +62,13 @@ class Command(BaseCommand):
                     failures+=1
                     self.stderr.write(f"{universe[c]}: history unavailable")
                 else:
-                    DailyHistorySnapshot.objects.create(ins_code=c,**history)
+                    saved = DailyHistorySnapshot.objects.create(ins_code=c,**history)
+                    process_snapshot(saved)
                     self.stdout.write(f"{universe[c]}: stored {len(history['bars'])} sessions")
+        # Also initialize shadow records from already collected histories after deployment.
+        for c in sorted(universe):
+            if c in existing and c not in pending:
+                process_snapshot(existing[c])
         self.stdout.write(f"underlyings={len(universe)} requested={len(pending)} failed={failures}")
         if failures:
             raise CommandError("Some underlying histories unavailable; previous observations retained")
