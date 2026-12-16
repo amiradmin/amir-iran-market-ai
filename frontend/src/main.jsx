@@ -276,8 +276,8 @@ function Dashboard() {
         <main id="dashboard">
           <header className="page-heading">
             <div>
-              <h1>مرکز معاملات کوتاه‌مدت</h1>
-              <p>بررسی فرصت‌ها، زمان ورود و خروج، و ریسک پیش از معاملهٔ دستی</p>
+              <h1>مرکز معاملات اختیار معامله</h1>
+              <p>دیده‌بان تخصصی آپشن · پژوهش نوسان‌گیری و تصمیم‌گیری دستی</p>
             </div>
             <button className="refresh-button" onClick={refreshMarket} disabled={showLegacy && report === undefined}>
               <span aria-hidden="true">↻</span> به‌روزرسانی
