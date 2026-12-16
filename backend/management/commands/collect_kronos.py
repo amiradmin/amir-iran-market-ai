@@ -32,9 +32,13 @@ class Command(BaseCommand):
         device=os.environ.get("KRONOS_DEVICE","cpu")
         if device!="cpu" and not torch.cuda.is_available():
             raise CommandError("CUDA unavailable in this image; use CPU or a CUDA-enabled custom image")
+        self.stdout.write(f"Kronos device={device}; torch={torch.__version__}; CUDA={torch.version.cuda}")
+        if device.startswith("cuda"):
+            self.stdout.write(f"GPU: {torch.cuda.get_device_name(device)}")
         tokenizer=KronosTokenizer.from_pretrained("NeoQuasar/Kronos-Tokenizer-2k")
         model=Kronos.from_pretrained("NeoQuasar/Kronos-mini")
         predictor=KronosPredictor(model,tokenizer,device=device,max_context=512)
+        self.stdout.write("Kronos model loaded")
         while True:
             close_old_connections()
             try:
