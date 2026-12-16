@@ -6,6 +6,7 @@ from backend.options_history import latest, health
 from backend.options_quality import assess
 from backend.options_quantitative import research_context
 from backend.options_volatility import volatility_by_code
+from backend.options_kalman import kalman_by_code
 from django.utils import timezone
 
 @require_GET
@@ -24,9 +25,12 @@ def scan(request):
         item["count"] += 1
     rows = [{**r, "quality": assess(r, status)} for r in source["rows"] if r["underlying_code"] in selected and (kind == "both" or r["option_type"] == kind)]
     observations = source.get("underlying_observations", {})
-    volatility = volatility_by_code(set(universe), timezone.now())
+    as_of = timezone.now()
+    volatility = volatility_by_code(set(universe), as_of)
+    trends = kalman_by_code(selected.intersection(universe), as_of)
     for key, item in universe.items():
         item["volatility"] = volatility[key]
+        item["kalman"] = trends.get(key)
     for row in rows:
         row["quantitative"] = research_context(row, observations)
         row["quantitative"]["historical_volatility"] = volatility[row["underlying_code"]]

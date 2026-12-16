@@ -47,7 +47,13 @@ class Command(BaseCommand):
         zone=ZoneInfo("Asia/Tehran")
         pending=[c for c in sorted(universe) if force or c not in existing or existing[c].retrieved_at.astimezone(zone).date()!=today]
         def fetch(c):
-            return fetch_history({"ins_code":c,"volume_unit":"native_quantity"},today)
+            for attempt in range(3):
+                result = fetch_history({"ins_code":c,"volume_unit":"native_quantity"},today)
+                if result is not None:
+                    return result
+                if attempt < 2:
+                    sleep(2 ** (attempt + 1))
+            return None
         failures=0
         with ThreadPoolExecutor(max_workers=2) as pool:
             for c,history in zip(pending,pool.map(fetch,pending),strict=True):

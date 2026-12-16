@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { usePreference } from './preferences';
 import './options-intelligence.css';
 import { OptionsScenario } from './options-scenario';
+import { OptionsKalman } from './options-kalman';
 
 export function OptionsIntelligence() {
   const [universe, setUniverse] = useState([]);
@@ -89,6 +90,7 @@ export function OptionsIntelligence() {
         {!visibleSymbols.length && <p className="oi-muted">نمادی برای نمایش وجود ندارد.</p>}
       </div>}
     </section>
+    <OptionsKalman symbols={data?.universe?.filter(s=>ids.includes(s.code))??[]}/>
     <details className="oi-block oi-explainer"><summary>نوسان تاریخی دارایی‌های منتخب · HV / EWMA</summary>
       <p>برآورد پژوهشی سالانه بر اساس ۲۵۲ جلسه فرضی؛ تقویم و تازگی تاریخچه تأیید نشده است.</p>
       <div className="options-table"><table><thead><tr>{['نماد','جلسات پیوسته','آخرین جلسه','HV10','HV20','HV60','EWMA'].map(t=><th key={t} scope="col">{t}</th>)}</tr></thead><tbody>

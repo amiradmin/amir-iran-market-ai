@@ -11,13 +11,7 @@ from backend.decision_store import latest_snapshots
 ANNUAL_SESSIONS = 252
 EWMA_LAMBDA = .94
 
-def describe(bars, today):
-    result = {"hv10":None,"hv20":None,"hv60":None,"ewma":None,
-              "continuous_sessions":0,"last_session":None,"status":"INSUFFICIENT_DATA",
-              "annual_sessions_assumption":ANNUAL_SESSIONS,"calendar_status":"UNVERIFIED",
-              "model_input_status":"NOT_READY"}
-    if not bars:
-        return result
+def continuous_observations(bars, today):
     suffix = []
     for row in reversed(bars):
         try:
@@ -34,6 +28,14 @@ def describe(bars, today):
         except (KeyError,ValueError,TypeError,InvalidOperation):
             break
     suffix.reverse()
+    return suffix
+
+def describe(bars, today):
+    result = {"hv10":None,"hv20":None,"hv60":None,"ewma":None,
+              "continuous_sessions":0,"last_session":None,"status":"INSUFFICIENT_DATA",
+              "annual_sessions_assumption":ANNUAL_SESSIONS,"calendar_status":"UNVERIFIED",
+              "model_input_status":"NOT_READY"}
+    suffix = continuous_observations(bars, today)
     if not suffix:
         return result
     result.update(continuous_sessions=len(suffix),last_session=suffix[-1][0].isoformat())
