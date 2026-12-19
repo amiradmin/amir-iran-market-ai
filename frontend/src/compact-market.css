@@ -29,3 +29,17 @@
   .timing-grid:first-of-type label:last-child { grid-column:1/-1 }
   .timing-grid input { padding:.35rem }
 }
+
+.market-screen { margin-block:1.1rem; border-block:1px solid #294052; padding-block:.8rem }
+.market-screen span { font-size:.86rem; color:#b6cadd }
+.screen-items { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:.55rem }
+.timing .screen-items button { background:#122333; color:#edf5fa; text-align:start; white-space:normal; margin-top:.7rem }
+.timing .screen-items button[aria-pressed=true],.timing .screen-items button:hover { border-color:#80dfce; color:#80dfce }
+.screen-items button small { margin:0 }
+.timing .market-screen + .timing-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+@media(max-width:540px) {
+  .timing .market-screen + .timing-grid {grid-template-columns:1fr 1fr}
+  .market-screen + .timing-grid label:last-child {grid-column:1/-1}
+  .timing .screen-items button {display:flex; align-items:center; justify-content:space-between; margin:0; gap:.3rem}
+  .screen-items {margin-top:.7rem}
+}

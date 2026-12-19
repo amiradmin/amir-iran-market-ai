@@ -2,7 +2,7 @@
 from datetime import timedelta
 from hashlib import sha256
 import json
-from statistics import mean
+from statistics import mean, quantiles
 
 from django.db import transaction
 from django.utils import timezone
@@ -50,6 +50,7 @@ def update(trial, snap, row):
     if t < trial.due:
         return new_entry
     out["exit_id"] = snap.pk
+    out["recorded"] = timezone.now().timestamp()
     bid = positive(row.get("bid")) if row else None
     if (t > trial.due + GRACE or not same_day(t, trial.created) or not bid
             or not positive(row.get("bid_size")) or snap.response_sha256 == origin["hash"]
@@ -102,6 +103,58 @@ def advance(snap):
     Trial.objects.bulk_create(changed, ignore_conflicts=True, batch_size=200)
 
 
+def replay(group):
+    """Expanding-window ridge with a fixed penalty, compared on identical rows."""
+    train = sorted((t for t in group if t.state == "DONE" and "recorded" in t.outcome),
+                   key=lambda t: t.outcome["recorded"])
+    i = 0
+    xx, xy = .01, 0.
+    errors, drift, flat, trades = [], [], [], []
+    missing = 0
+    for t in sorted(group, key=lambda x: x.created):
+        if t.state == "OPEN":
+            continue
+        while i < len(train) and train[i].outcome["recorded"] < t.created.timestamp():
+            old = train[i]
+            x = old.evidence["change"] * 2
+            xx += x*x
+            xy += x*old.outcome["actual"]
+            i += 1
+        if i < 20:
+            continue
+        ev = t.evidence
+        forecast = 2*ev["change"]*xy/xx
+        if t.state == "DONE":
+            errors.append(abs(t.outcome["actual"]-forecast))
+            drift.append(t.outcome["error"])
+            flat.append(t.outcome["baseline"])
+        if net(ev["ask"], ev["bid"]*(1+forecast)) > 0:
+            if t.outcome.get("net") is None:
+                missing += 1
+            else:
+                trades.append(t.outcome["net"])
+    return dict(n=len(errors), ridge=mean(errors) if errors else None,
+                drift=mean(drift) if drift else None, flat=mean(flat) if flat else None,
+                paired=len(trades), missing=missing, mean_net=mean(trades) if trades else None)
+
+
+def scenario(row, trials):
+    """Observed endpoint quartiles, never an optimized or executable bracket."""
+    group = [t for t in trials if t.horizon == 15 and t.state != "OPEN"]
+    if len(group) < 30 or any(t.state != "DONE" for t in group):
+        return None
+    if len({t.created.astimezone(TEHRAN).date() for t in group}) < 5:
+        return None
+    if row.get("coverage_issue", True) is not None or not positive(row.get("ask")):
+        return None
+    bid, ask = float(row["bid"]), float(row["ask"])
+    low, _, high = quantiles([t.outcome["actual"] for t in group], n=4, method="inclusive")
+    stop, target = bid*(1+low), bid*(1+high)
+    if not (0 < stop < bid <= ask and net(ask, target) > 0):
+        return None
+    return dict(entry=ask, target=target, stop=stop, n=len(group))
+
+
 def metrics(trials, horizon):
     group = [t for t in trials if t.horizon == horizon]
     done = [t for t in group if t.state == "DONE"]
@@ -114,7 +167,7 @@ def metrics(trials, horizon):
     pending = next((t for t in group if t.state == "OPEN"), None)
     show = (len(done) >= 30 and days >= 5 and missed <= len(done)/5
             and error < baseline and pending and pending.created <= timezone.now() < pending.due)
-    return dict(minutes=horizon, n=len(done), days=days, missed=missed,
+    return dict(comparison=replay(group), minutes=horizon, n=len(done), days=days, missed=missed,
                 pending=bool(pending), error=error, baseline=baseline,
                 research=dict(change=pending.evidence["change"], bid=pending.evidence["bid"],
                               due=pending.due.isoformat()) if show else None,
@@ -124,5 +177,5 @@ def metrics(trials, horizon):
 
 def report(row):
     trials = list(Trial.objects.filter(contract=key(row), version=VERSION).order_by("-created")[:3000])
-    return dict(version=VERSION, decision="NOT_READY", cost=COST,
+    return dict(version=VERSION, decision="NOT_READY", cost=COST, scenario=scenario(row, trials),
                 horizons=[metrics(trials, h) for h in HORIZONS])

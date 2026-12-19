@@ -8,8 +8,6 @@ from backend.options_feed import code
 from backend.options_history import latest, health
 from backend.options_quality import assess
 from backend.options_quantitative import research_context
-from backend.options_volatility import volatility_by_code
-from backend.options_kalman import kalman_by_code
 from django.utils import timezone
 
 @require_GET
@@ -29,6 +27,9 @@ def scan(request):
     rows = [{**r, "quality": assess(r, status)} for r in source["rows"] if r["underlying_code"] in selected and (kind == "both" or r["option_type"] == kind)]
     observations = source.get("underlying_observations", {})
     as_of = timezone.now()
+    from functools import lru_cache
+
+    @lru_cache(maxsize=3)
     def lookup(start, end):
         return OptionsSnapshot.objects.filter(
             retrieved_at__gte=start, retrieved_at__lte=end
@@ -38,7 +39,13 @@ def scan(request):
         coverage = audit(rows, source, status, as_of, lookup)
     except DatabaseError:
         coverage = {"status": "INSUFFICIENT_DATA", "decision": "NOT_READY", "reason": "HISTORY_ERROR"}
+    screen = None
     if request.GET.get("view") == "timing":
+        from backend.intraday.scanner import scan_market
+        try:
+            screen = scan_market(source, status, as_of, lookup)
+        except DatabaseError:
+            screen = {"status":"INSUFFICIENT_DATA", "reason":"DATABASE_ERROR"}
         from backend.intraday.engine import report
         for row in rows:
             if row["ins_code"] == request.GET.get("contract"):
@@ -47,6 +54,8 @@ def scan(request):
                 except DatabaseError:
                     row["trial"] = None
     else:
+        from backend.options_volatility import volatility_by_code
+        from backend.options_kalman import kalman_by_code
         volatility = volatility_by_code(set(universe), as_of)
         trends = kalman_by_code(selected.intersection(universe), as_of)
         for key, item in universe.items():
@@ -57,7 +66,7 @@ def scan(request):
             row["quantitative"]["historical_volatility"] = volatility[row["underlying_code"]]
     return JsonResponse({
         **{k: v for k, v in source.items() if k not in ("rows", "underlying_observations")},
-        "status": status, "decision": "NOT_READY", "chain_status": "SOURCE_REPORTED", "coverage": coverage,
+        "status": status, "decision": "NOT_READY", "chain_status": "SOURCE_REPORTED", "coverage": coverage, "screen": screen,
         "universe": sorted(universe.values(), key=lambda x: (x["symbol"], x["code"])),
         "contract_count": len(source["rows"]),
         "rows": sorted(rows, key=lambda x: (x["underlying"], x["expiry_raw"] or "", x["symbol"])),

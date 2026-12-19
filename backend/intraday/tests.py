@@ -11,7 +11,7 @@ from .models import Trial
 class TrialTests(TestCase):
     def tick(self, minute, bid, trades, **extra):
         instant = datetime(2026, 1, 3, 7, tzinfo=timezone.utc) + timedelta(minutes=minute)
-        row = dict(ins_code="2", underlying_code="1", option_type="call",
+        row = dict(symbol="fixture", underlying="base", ins_code="2", underlying_code="1", option_type="call",
                    strike_price="90", expiry_raw="fixture", days_remaining_raw=6,
                    expiry_status="REPORTED_UNEXPIRED", bid=str(bid), ask=str(bid+1),
                    bid_size=5, ask_size=5, trade_count=trades, volume=10, last_price=str(bid))
@@ -65,3 +65,64 @@ class TrialTests(TestCase):
     def test_flat_trade_counter(self):
         self.tick(10, 111, 2)
         self.assertEqual(Trial.objects.count(), 3)
+
+    def test_scanner_needs_recent_activity_and_valid_prices(self):
+        from .scanner import scan_market
+        snap = OptionsSnapshot.objects.first()
+        prior = OptionsSnapshot.objects.last()
+        source = dict(rows=[self.row], retrieved_at_utc=snap.retrieved_at.isoformat(),
+                      response_sha256=snap.response_sha256, underlying_observations=snap.underlying_observations)
+        def run():
+            return scan_market(source, "OBSERVED", snap.retrieved_at, lambda a,b:prior)
+        self.assertEqual(run()["liquid"], 0)
+        self.row["volume"] += 1
+        self.assertEqual(run()["items"][0]["trades"], 1)
+        self.assertEqual(run()["decision"], "NOT_READY")
+        self.row["ask"] = "0"
+        self.assertEqual(run()["items"], [])
+        source["response_sha256"] = prior.response_sha256
+        self.assertEqual(run()["reason"], "REPEATED")
+
+    def test_ridge_never_learns_from_unrecorded_outcomes(self):
+        from types import SimpleNamespace
+        from .engine import replay
+        start = datetime(2026,1,1,tzinfo=timezone.utc)
+        rows = []
+        for i in range(22):
+            created = start+timedelta(hours=i)
+            rows.append(SimpleNamespace(created=created, state="DONE",
+                evidence=dict(change=.02, ask=101, bid=100),
+                outcome=dict(recorded=created.timestamp()+60, actual=.03, error=.01, baseline=.03, net=.02)))
+        self.assertEqual(replay(rows)["n"], 2)
+        rows[0].outcome["recorded"] = rows[-1].created.timestamp()+60
+        self.assertEqual(replay(rows[::-1])["n"], 1)
+        rows[-1].state="MISSED"
+        rows[-1].outcome={}
+        self.assertEqual(replay(rows)["missing"], 1)
+
+    def test_scenario_withheld_for_missing_outcomes(self):
+        from types import SimpleNamespace
+        from .engine import scenario
+        row = dict(self.row, coverage_issue=None)
+        start = datetime(2026,1,1,tzinfo=timezone.utc)
+        group = [SimpleNamespace(horizon=15, state="DONE", created=start+timedelta(hours=5*i),
+            outcome=dict(actual=.05 if i%2 else -.05)) for i in range(30)]
+        self.assertEqual(scenario(row,group)["entry"],111)
+        group[0].state="MISSED"
+        self.assertIsNone(scenario(row,group))
+
+    def test_timing_endpoint_scans_outside_selected_underlying(self):
+        import json
+        from django.test import RequestFactory
+        from backend.options_views import scan
+        self.tick(10, 112, 3, volume=20)
+        at = OptionsSnapshot.objects.first().retrieved_at
+        with patch("backend.options_history.datetime") as clock, patch("backend.options_views.timezone.now", return_value=at):
+            clock.now.return_value = at
+            request = RequestFactory().get("/api/options/scan?view=timing&underlying=7")
+            payload = json.loads(scan(request).content)
+            self.assertEqual(payload["rows"], [])
+            self.assertEqual(payload["screen"]["items"][0]["ins_code"], "2")
+            request = RequestFactory().get("/api/options/scan?view=timing&underlying=1&contract=2")
+            payload = json.loads(scan(request).content)
+            self.assertEqual(len(payload["rows"][0]["trial"]["horizons"]), 3)

@@ -1,5 +1,5 @@
 import {formatPersianTehranTimestamp,formatReportedExpiry} from './dates';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { usePreference } from './preferences';
 import './options-intelligence.css';
 import './compact-market.css';
@@ -18,6 +18,26 @@ const reasons = {
   NO_SNAPSHOTS:'جمع‌آورنده هنوز داده‌ای ذخیره نکرده است.',
   DATABASE_ERROR:'خواندن داده‌های ذخیره‌شده ممکن نیست.',
 };
+
+function MarketScreen({data,now,choose,contract}) {
+  const screen = data?.screen;
+  if (!screen || data.collector) return null;
+  const age = now-Date.parse(data.retrieved_at_utc);
+  const recent = age>=0 && age<=120000 && data.status==='OBSERVED';
+  const reasons = {NO_HISTORY:'سابقه حدود پنج دقیقه قبل موجود نیست.', REPEATED:'پاسخ منبع تکراری است.',
+    DATABASE_ERROR:'تاریخچه در دسترس نیست.', STALE:'زمان داده معتبر نیست.'};
+  return <section className="market-screen">
+    <strong>پایش کل بازار</strong>
+    {!recent || screen.reason ? <p>{!recent?'داده به‌روز نیست.':reasons[screen.reason]}</p> :
+      <><span> · {fmt(screen.liquid)} از {fmt(screen.total)} قرارداد با مظنه دوطرفه و معاملات تازه</span>
+      <div className="screen-items">{screen.items.map(item=>
+        <button key={item.ins_code} aria-pressed={contract===item.ins_code} onClick={()=>choose(item)}>
+          <b>{item.symbol} · {item.underlying}</b>
+          <small>شکاف {percent(item.spread)} · {fmt(item.trades)} معامله جدید</small>
+        </button>)}</div>
+      <small>{screen.liquid?'به ترتیب کمترین شکاف قیمت، فقط برای بررسی.':'در حدود پنج دقیقه گذشته قراردادی با شرایط کافی پیدا نشد.'} سیگنال تأییدشده‌ای وجود ندارد.</small></>}
+  </section>;
+}
 
 function Monitor({data,row,now}) {
   const id = keyFor(row);
@@ -63,11 +83,23 @@ function Monitor({data,row,now}) {
           {row.trial.horizons.map(h=><p key={h.minutes}><strong>{fmt(h.minutes)} دقیقه</strong> · {fmt(h.n)} نتیجه در {fmt(h.days)} روز · بدون نتیجه {fmt(h.missed)}<br/>
             میانگین خطای مطلق {percent(h.error)} · فرض قیمت ثابت {percent(h.baseline)}<br/>
             میانگین بازده فرضی <bdi>{percent(h.mean_net)}</bdi> · {fmt(h.paired)} جفت قیمت کامل · {fmt(h.incomplete)} ناقص</p>)}
+          <h3>مقایسه روی نمونه‌های یکسان</h3>
+          {row.trial.horizons.map(({comparison:c,minutes})=>c && <p key={minutes}>
+            {fmt(minutes)} دقیقه · {fmt(c.n)} آزمون پس از آموزش
+            {c.n>0 && <><br/>خطای رگرسیون ریج {percent(c.ridge)} · مدل روند {percent(c.drift)} · قیمت ثابت {percent(c.flat)}
+            <br/>بازده فرضی ریج <bdi>{percent(c.mean_net)}</bdi> · {fmt(c.paired)} کامل · {fmt(c.missing)} ناقص</>}
+          </p>)}
+          <small>برای هر افق، ریج با حداقل ۲۰ نتیجه ثبت‌شده پیش از هر پیش‌بینی آموزش می‌بیند. بازده‌ها فقط بر مبنای جفت قیمت‌های موجود در بازپخش تاریخی‌اند.</small>
           <p>مدل نصف تغییر نسبی تقاضا در حدود ۵ دقیقهٔ گذشته را برای هر افق آزمایش می‌کند. نمایش تغییر پیش‌بینی‌شده به حداقل ۳۰ نتیجه در ۵ روز، خطای کمتر از مبنا و حداکثر یک نتیجهٔ مفقود به ازای پنج نتیجهٔ کامل نیاز دارد.</p>
           <p>اگر برآورد اولیه هزینه را پوشش دهد، ورود با عرضهٔ دریافت بعد و خروج با تقاضای سررسید پیش‌بینی شبیه‌سازی می‌شود. هزینهٔ فرضی هر طرف {percent(row.trial.cost)} است. موارد ناقص در میانگین نیستند و ممکن است بازده را خوش‌بینانه کنند. اجرای واقعی و سودآوری تأیید نشده است.</p>
         </details>
       </>}
     </section>
+    {valid && row.trial?.scenario && <details>
+      <summary>سناریوی آزمایشی ۱۵ دقیقه‌ای</summary>
+      <p>ورود فرضی {fmt(row.trial.scenario.entry)} · هدف {fmt(row.trial.scenario.target)} · حد ضرر فرضی {fmt(row.trial.scenario.stop)}</p>
+      <small>ورود بر اساس عرضه فعلی است. هدف و حد ضرر از چارک‌های تغییر تقاضا در پایان {fmt(row.trial.scenario.n)} بازه به دست آمده‌اند. مسیر قیمت درون بازه و امکان اجرای این سطح‌ها بررسی نشده است.</small>
+    </details>}
     <h2>هشدارهای من</h2>
     <div className="timing-grid">{[['entry','سقف خرید'],['target','هدف فروش'],['stop','حد ضرر']].map(([key,title])=>
       <label key={key}>{title}<input type="number" min="0" step="any" placeholder="اختیاری" value={levels[key]??''}
@@ -77,6 +109,7 @@ function Monitor({data,row,now}) {
 }
 
 export function OptionsIntelligence() {
+  const auto = useRef(true);
   const [universe, setUniverse] = useState([]);
   const [selected, setSelected] = usePreference('timing-underlying', null);
   const legacy = ['توان'];
@@ -86,6 +119,11 @@ export function OptionsIntelligence() {
   const [contract,setContract] = usePreference('timing-contract','');
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
+  const choose = item => {
+    auto.current=false;
+    setSelected([item.underlying_code]);setKind(item.option_type);
+    setContract(item.ins_code);setQuery('');
+  };
   const ids = Array.isArray(selected) ? selected.slice(0,1) : [];
   const key = ids.join('|');
   useEffect(() => {
@@ -103,7 +141,9 @@ export function OptionsIntelligence() {
         if (!response.ok && !data.collector) throw Error('scan');
         if (Array.isArray(data.universe) && ['OBSERVED','STALE'].includes(data.status)) {
           setUniverse(data.universe);
-          if (selected === null && data.universe.length) setSelected(data.universe.filter(s => legacy.includes(s.symbol)).map(s => s.code).slice(0,1));
+          if (auto.current && !contract && data.screen?.items?.length && data.status==='OBSERVED') {
+            choose(data.screen.items[0]);
+          } else if (selected === null && data.universe.length) setSelected(data.universe.filter(s => legacy.includes(s.symbol)).map(s => s.code).slice(0,1));
         }
         setResult({key, kind, contract, data});
       } catch {
@@ -131,7 +171,8 @@ export function OptionsIntelligence() {
   return <section className="options-panel compact-chain timing" dir="rtl">
     <header className="chain-bar"><h1>زمان خرید و فروش اختیار</h1>
       <button onClick={()=>{setResult(null);setRevision(v=>v+1)}}>تازه‌سازی</button></header>
-    <div className="timing-grid">
+    <MarketScreen data={data} now={now} contract={contract} choose={choose}/>
+    <div className="timing-grid" onChangeCapture={()=>{auto.current=false}}>
       <label>دارایی پایه<select value={ids[0]||''} onChange={e=>{setSelected(e.target.value?[e.target.value]:[]);setContract('');setQuery('')}}>
         <option value="">انتخاب دارایی</option>{universe.map(s=><option value={s.code} key={s.code}>{s.symbol}</option>)}</select></label>
       <label>نوع اختیار<select value={kind} onChange={e=>{setKind(e.target.value);setContract('');setQuery('')}}>
@@ -139,7 +180,7 @@ export function OptionsIntelligence() {
       <label>قرارداد<select value={row?.ins_code||''} onChange={e=>setContract(e.target.value)}>
         <option value="">انتخاب قرارداد</option>{choices.map(r=><option key={r.ins_code} value={r.ins_code}>{r.symbol} · {formatReportedExpiry(r.expiry_raw)}</option>)}</select></label>
     </div>
-    {rows.length>25 && <input type="search" aria-label="فیلتر قرارداد" placeholder="فیلتر فهرست قراردادها" value={query} onChange={e=>{setQuery(e.target.value);setContract('')}}/>}
+    {rows.length>25 && <input type="search" aria-label="فیلتر قرارداد" placeholder="فیلتر فهرست قراردادها" value={query} onChange={e=>{auto.current=false;setQuery(e.target.value);setContract('')}}/>}
     <small>{stamp && <>آخرین دریافت <bdi>{formatPersianTehranTimestamp(stamp)}</bdi> · </>}بررسی هر ۳۰ ثانیه</small>
     {message ? <div className="timing-message" role="status"><strong>تصمیم در دسترس نیست</strong><p>{message}</p></div> :
       <Monitor key={keyFor(row)} data={data} row={row} now={now}/>}
