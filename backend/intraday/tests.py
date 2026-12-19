@@ -162,3 +162,36 @@ class TrialTests(TestCase):
             self.assertEqual(payload["screen"]["total"], 0)
             self.assertEqual(len(payload["universe"]), 1)
             self.assertEqual(json.loads(get("1,9").content)["screen"]["liquid"], 1)
+
+    def test_change_needs_new_trade_and_price(self):
+        from .observations import annotate
+        prior = OptionsSnapshot.objects.last()
+        at = prior.retrieved_at + timedelta(minutes=5)
+        for override in [{"trade_count":1}, {"last_price":"100"}, {"last_price":None}]:
+            self.assertIsNone(annotate([{**self.row, **override}], at, prior)[0]["price_change_seen"])
+        changed = annotate([self.row], at, prior)
+        self.assertEqual(changed[0]["price_change_seen"], at.isoformat())
+        prior.rows = changed
+        prior.retrieved_at = at
+        self.assertEqual(annotate([self.row], at+timedelta(minutes=1), prior)[0]["price_change_seen"], at.isoformat())
+        self.assertNotIn("price_change_seen", annotate([self.row], at+timedelta(days=1), prior)[0])
+
+    def test_general_market_status_is_optional(self):
+        from .observations import venue
+        with patch("backend.intraday.observations.urlopen") as fetch:
+            body = fetch.return_value.__enter__.return_value
+            body.read.return_value = b'{"marketOverview":{"marketStateTitle":"open","lastDataDEven":20260103}}'
+            self.assertEqual(venue("1")["title"], "open")
+            body.read.return_value = b'{}'
+            self.assertIsNone(venue("2"))
+            fetch.side_effect = TimeoutError()
+            self.assertIsNone(venue("1"))
+
+    def test_repeated_payload_preserves_symbol_counts(self):
+        from .scanner import scan_market
+        snap, past = OptionsSnapshot.objects.first(), OptionsSnapshot.objects.last()
+        source = dict(rows=snap.rows, retrieved_at_utc=snap.retrieved_at.isoformat(),
+                      response_sha256=past.response_sha256)
+        report = scan_market(source, "OBSERVED", snap.retrieved_at, lambda a,b:past, {"1","7"})
+        self.assertEqual(report["reason"], "REPEATED")
+        self.assertEqual({i["code"]:i["total"] for i in report["symbols"]},{"1":1,"7":0})

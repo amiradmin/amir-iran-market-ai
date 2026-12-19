@@ -56,3 +56,16 @@
 .scan-actions { display:flex; flex-wrap:wrap; gap:.45rem }
 .timing .scan-actions button:first-child { background:#80dfce; color:#082321 }
 .timing .scan-actions button:disabled { opacity:.45; cursor:default }
+
+.venues,.sound,.sound label { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; margin-top:.7rem; font-size:.86rem }
+.venues span { color:#9ce3d6 }
+.timing .sound button { background:#173644; color:#def9ff }
+.timing .sound input { min-height:0; width:1.2rem; height:1.2rem; accent-color:#80dfce; margin:0 }
+.timing progress { width:100%; height:.45rem; accent-color:#80dfce }
+.count-list { max-height:15rem; overflow:auto }
+.count-list>div { display:grid; grid-template-columns:1fr 1fr 1fr 2.5fr; align-items:center; gap:.4rem; border-bottom:1px solid #294052; padding-block:.3rem; overflow-wrap:anywhere; font-size:.84rem }
+@media(max-width:600px){
+.count-list>div { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.count-list small { grid-column:1/-1 }
+.timing-model .timing-grid {grid-template-columns:1fr}
+}

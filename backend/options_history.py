@@ -14,9 +14,14 @@ def collect_once():
         wanted = {r['underlying_code'] for r in source['rows']}
         underlying = {'retrieved_at_utc': observed.retrieved_at.isoformat(), 'source_url': MARKET_URL,
                       'response_sha256': observed.response_sha256, 'rows': {r['ins_code']: r for r in observed.rows if r['ins_code'] in wanted}}
+    from backend.intraday.observations import annotate, venue
+    at = datetime.fromisoformat(source["retrieved_at_utc"])
+    previous = OptionsSnapshot.objects.filter(retrieved_at__lt=at).only("retrieved_at", "rows").first()
+    rows = annotate(source["rows"], at, previous)
+    underlying["venues"] = {flow:venue(flow) for flow in ("1","2")}
     record, created = OptionsSnapshot.objects.get_or_create(
-        retrieved_at=datetime.fromisoformat(source["retrieved_at_utc"]),
-        defaults={**{k: source[k] for k in ("source_url", "response_sha256", "rejected", "rows")}, "underlying_observations": underlying},
+        retrieved_at=at,
+        defaults={**{k: source[k] for k in ("source_url", "response_sha256", "rejected")}, "rows":rows, "underlying_observations": underlying},
     )
     return record, created
 
@@ -36,6 +41,7 @@ def latest():
         "rejected": record.rejected, "snapshot_id": record.pk,
         "snapshot_age_seconds": round(age),
         "underlying_observations": record.underlying_observations,
+        "venues": (record.underlying_observations or {}).get("venues", {}),
     }, "OBSERVED" if age <= 120 else "STALE"
 
 def health():

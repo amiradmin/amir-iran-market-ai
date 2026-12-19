@@ -56,6 +56,58 @@ function ScanPicker({universe,scope,apply}) {
   </section>;
 }
 
+function VenueStatus({data,now}) {
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran'}).format(now).replaceAll('-','');
+  return <div className="venues">{[['1','بورس'],['2','فرابورس']].map(([flow,label])=>{
+    const v=data?.venues?.[flow];
+    const age=now-Date.parse(v?.retrieved_at_utc);
+    const fresh=age>=0 && age<=120000 && String(v?.source_date)===today;
+    return <span key={flow}>{label} · {fresh?v.title:'نامشخص'}</span>
+  })}<small>وضعیت عمومی بازار طبق منبع، مستقل از مجاز بودن قرارداد</small></div>;
+}
+
+function tone(ctx,frequency) {
+  const osc=ctx.createOscillator(), gain=ctx.createGain(), start=ctx.currentTime;
+  osc.frequency.value=frequency;
+  gain.gain.setValueAtTime(.001,start);
+  gain.gain.exponentialRampToValueAtTime(.1,start+.02);
+  gain.gain.exponentialRampToValueAtTime(.001,start+.45);
+  osc.connect(gain);gain.connect(ctx.destination);
+  osc.start();osc.stop(start+.46);
+}
+
+function Sound({data,now,priceHit}) {
+  const audio=useRef(null), previous=useRef(''), seen=useRef(new Set());
+  const [enabled,setEnabled]=useState(false);
+  const [personal,setPersonal]=useState(false);
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>()=>{audio.current?.close()},[]);
+  async function toggle(){
+    if(enabled){setEnabled(false);return}
+    try {
+      const ctx=audio.current ||= new AudioContext();
+      await ctx.resume();tone(ctx,520);setEnabled(true);setFailed(false);
+    } catch {setFailed(true)}
+  }
+  useEffect(()=>{
+    const age=now-Date.parse(data?.retrieved_at_utc);
+    const current=data?.status==='OBSERVED' && age>=0 && age<=120000;
+    const candidate=data?.screen?.opportunity;
+    if(enabled && current && candidate?.confirmed===true && candidate.id &&
+       ['BUY','SELL'].includes(candidate.decision) && Date.parse(candidate.expires_at)>now &&
+       !seen.current.has(candidate.id)){
+      tone(audio.current,880);seen.current.add(candidate.id);
+    }
+    if(enabled && personal && current && priceHit && priceHit!==previous.current) tone(audio.current,680);
+    previous.current=priceHit;
+  },[enabled,personal,data,now,priceHit]);
+  return <div className="sound">
+    <button aria-pressed={enabled} onClick={toggle}>{enabled?'خاموش کردن صدا':'فعال‌سازی و تست صدا'}</button>
+    {enabled && <label><input type="checkbox" checked={personal} onChange={e=>setPersonal(e.target.checked)}/> هشدار سطح‌های شخصی هم پخش شود</label>}
+    <small>{failed?'مرورگر اجازه پخش صدا نداد.':'صدا برای فرصت تأییدشده در برگه باز است. تأیید سیگنال هنوز فعال نیست.'}</small>
+  </div>;
+}
+
 function MarketScreen({data,now,choose,contract,limited}) {
   const screen = data?.screen;
   if (!screen || data.collector) return null;
@@ -73,10 +125,20 @@ function MarketScreen({data,now,choose,contract,limited}) {
           <small>شکاف {percent(item.spread)} · {fmt(item.trades)} معامله جدید</small>
         </button>)}</div>
       <small>{screen.liquid?'به ترتیب کمترین شکاف قیمت، فقط برای بررسی.':'در حدود پنج دقیقه گذشته قراردادی با شرایط کافی پیدا نشد.'} سیگنال تأییدشده‌ای وجود ندارد.</small></>}
+    {screen.symbols?.length>0 && <details className="scan-counts" open={limited && screen.symbols.length<=5}>
+      <summary>جزئیات پایش هر نماد</summary>
+      <div className="count-list">
+        {screen.symbols.map(s=><div key={s.code}>
+          <strong>{s.symbol}</strong><span>{fmt(s.total)} قرارداد</span>
+          <span>{recent && !screen.reason ? fmt(s.liquid) : '—'} دارای شرایط</span>
+          <small>آخرین تغییر مشاهده‌شده {s.changed?formatPersianTehranTimestamp(s.changed):'—'}</small>
+        </div>)}
+      </div>
+    </details>}
   </section>;
 }
 
-function Monitor({data,row,now}) {
+function Monitor({data,row,now,onHit}) {
   const id = keyFor(row);
   const [levels,setLevels] = usePreference('timing-alerts:'+id,{});
   const valid = usable(data,row,now);
@@ -84,6 +146,7 @@ function Monitor({data,row,now}) {
   const invalid = +levels.stop>0 && +levels.target>0 && +levels.stop>=+levels.target;
   const hits = valid && !invalid ? alerts(row,levels) : [];
   const headline = hits.join(' · ');
+  useEffect(()=>{onHit(headline ? id+headline : ''); return ()=>onHit('')},[id,headline,onHit]);
   useEffect(()=>{
     if (!headline) return;
     const original = document.title;
@@ -103,6 +166,7 @@ function Monitor({data,row,now}) {
       <div>تقاضا برای فروش<b className="oi-bid">{+row.bid>0?fmt(row.bid):'—'}</b></div>
       <div>شکاف قیمت<b>{percent(row.quality?.spread_fraction)}</b></div>
     </div>
+    <small>آخرین تغییر مشاهده‌شده در قیمت معامله · {row.price_change_seen?formatPersianTehranTimestamp(row.price_change_seen):'هنوز ثبت نشده'} (زمان دریافت)</small>
     <p>اعمال {fmt(row.strike_price)} · سررسید <bdi>{formatReportedExpiry(row.expiry_raw)}</bdi> · قیمت‌ها در واحد خام منبع</p>
     {valid && <p>برای جبران فاصله خرید و فروش، تقاضا باید {percent(+row.ask/+row.bid-1)} رشد کند. کارمزد و لغزش قیمت در این عدد لحاظ نشده‌اند.</p>}
     <section className="timing-model">
@@ -114,6 +178,9 @@ function Monitor({data,row,now}) {
             <b>{valid && f && now<Date.parse(f.due) ? <bdi>{percent(f.change)}</bdi> : fmt(h.n)+' نتیجه'}</b>
             <small>{valid && f && now<Date.parse(f.due) ? <>از {fmt(f.bid)} تا {formatPersianTehranTimestamp(f.due)}</> :
               h.pending ? 'در حال آزمون' : 'منتظر داده کافی'}</small>
+            <progress aria-label={'پیشرفت ارزیابی '+h.minutes} max="30" value={Math.min(30,h.n)}/>
+            <small>ارزیابی {fmt(h.n)} از حداقل ۳۰ · {fmt(h.days)} از ۵ روز</small>
+            <small>آموزش اولیه ریج {fmt(Math.min(20,h.training??0))} از ۲۰ · آزمون {fmt(h.comparison?.n??0)}</small>
           </div>
         })}</div>
         <details><summary>خطای مدل و بازده فرضی پس از هزینه</summary>
@@ -147,6 +214,7 @@ function Monitor({data,row,now}) {
 
 export function OptionsIntelligence() {
   const auto = useRef(true);
+  const [priceHit,setPriceHit]=useState('');
   const [universe, setUniverse] = useState([]);
   const [selected, setSelected] = usePreference('timing-underlying', null);
   const [scope,setScope] = usePreference('scan-underlyings-v1',[]);
@@ -221,6 +289,7 @@ export function OptionsIntelligence() {
   return <section className="options-panel compact-chain timing" dir="rtl">
     <header className="chain-bar"><h1>زمان خرید و فروش اختیار</h1>
       <button onClick={()=>{setResult(null);setRevision(v=>v+1)}}>تازه‌سازی</button></header>
+    <VenueStatus data={data} now={now}/>
     <ScanPicker universe={universe} scope={scope} apply={applyScope}/>
     <MarketScreen limited={!!scope.length} data={data} now={now} contract={contract} choose={choose}/>
     <div className="timing-grid" onChangeCapture={()=>{auto.current=false}}>
@@ -234,6 +303,7 @@ export function OptionsIntelligence() {
     {rows.length>25 && <input type="search" aria-label="فیلتر قرارداد" placeholder="فیلتر فهرست قراردادها" value={query} onChange={e=>{auto.current=false;setQuery(e.target.value);setContract('')}}/>}
     <small>{stamp && <>آخرین دریافت <bdi>{formatPersianTehranTimestamp(stamp)}</bdi> · </>}بررسی هر ۳۰ ثانیه</small>
     {message ? <div className="timing-message" role="status"><strong>تصمیم در دسترس نیست</strong><p>{message}</p></div> :
-      <Monitor key={keyFor(row)} data={data} row={row} now={now}/>}
+      <Monitor key={keyFor(row)} data={data} row={row} now={now} onHit={setPriceHit}/>}
+    <Sound data={data} now={now} priceHit={priceHit}/>
   </section>;
 }

@@ -167,7 +167,7 @@ def metrics(trials, horizon):
     pending = next((t for t in group if t.state == "OPEN"), None)
     show = (len(done) >= 30 and days >= 5 and missed <= len(done)/5
             and error < baseline and pending and pending.created <= timezone.now() < pending.due)
-    return dict(comparison=replay(group), minutes=horizon, n=len(done), days=days, missed=missed,
+    return dict(training=sum('recorded' in t.outcome for t in done), comparison=replay(group), minutes=horizon, n=len(done), days=days, missed=missed,
                 pending=bool(pending), error=error, baseline=baseline,
                 research=dict(change=pending.evidence["change"], bid=pending.evidence["bid"],
                               due=pending.due.isoformat()) if show else None,
