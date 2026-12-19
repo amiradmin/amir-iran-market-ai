@@ -1,6 +1,9 @@
 from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
+from django.db import DatabaseError
+from backend.models import OptionsSnapshot
+from backend.options_coverage import audit
 from backend.options_feed import code
 from backend.options_history import latest, health
 from backend.options_quality import assess
@@ -26,6 +29,15 @@ def scan(request):
     rows = [{**r, "quality": assess(r, status)} for r in source["rows"] if r["underlying_code"] in selected and (kind == "both" or r["option_type"] == kind)]
     observations = source.get("underlying_observations", {})
     as_of = timezone.now()
+    def lookup(start, end):
+        return OptionsSnapshot.objects.filter(
+            retrieved_at__gte=start, retrieved_at__lte=end
+        ).order_by("-retrieved_at").first()
+
+    try:
+        coverage = audit(rows, source, status, as_of, lookup)
+    except DatabaseError:
+        coverage = {"status": "INSUFFICIENT_DATA", "decision": "NOT_READY", "reason": "HISTORY_ERROR"}
     volatility = volatility_by_code(set(universe), as_of)
     trends = kalman_by_code(selected.intersection(universe), as_of)
     for key, item in universe.items():
@@ -36,7 +48,7 @@ def scan(request):
         row["quantitative"]["historical_volatility"] = volatility[row["underlying_code"]]
     return JsonResponse({
         **{k: v for k, v in source.items() if k not in ("rows", "underlying_observations")},
-        "status": status, "decision": "NOT_READY", "chain_status": "SOURCE_REPORTED",
+        "status": status, "decision": "NOT_READY", "chain_status": "SOURCE_REPORTED", "coverage": coverage,
         "universe": sorted(universe.values(), key=lambda x: (x["symbol"], x["code"])),
         "contract_count": len(source["rows"]),
         "rows": sorted(rows, key=lambda x: (x["underlying"], x["expiry_raw"] or "", x["symbol"])),

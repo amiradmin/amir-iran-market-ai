@@ -5,6 +5,43 @@ import './options-intelligence.css';
 import { OptionsScenario } from './options-scenario';
 import { OptionsKalman } from './options-kalman';
 
+const blockers = {
+  QUOTE: 'مظنه دوطرفه نامعتبر یا ناقص',
+  SIZE: 'حجم خرید یا فروش نامعتبر',
+  BASE: 'قیمت پایه موجود نیست یا زمان دریافت آن فاصله دارد',
+  EXPIRY: 'سررسید گذشته یا نامشخص',
+};
+
+function Coverage({data, fmt}) {
+  const report = data?.coverage;
+  const total = data?.rows?.length;
+  let message;
+  if (!data) message = 'در حال بررسی داده‌ها…';
+  else if (data.status !== 'OBSERVED' || report?.reason === 'CLOCK_OR_AGE')
+    message = 'داده به‌روز در دسترس نیست.';
+  else if (!total) message = 'یک دارایی پایه انتخاب کن یا فیلتر قراردادها را تغییر بده.';
+  else if (!report || report.reason) message = 'بررسی تاریخچه در دسترس نیست.';
+  return <section className="oi-block" aria-label="پوشش داده">
+    <h3>پایش نوسان‌گیری · سیگنال غیرفعال</h3>
+    {message ? <p>{message}</p> : <>
+      <p>{fmt(report.usable)} از {fmt(total)} قرارداد، مظنه و حجم دوطرفه، سررسید گزارش‌شده و قیمت پایه نزدیک به زمان دریافت دارند.</p>
+      {!!report.windows.length && <div className="oi-metrics">
+        {report.windows.map(w => <div key={w.minutes} className="oi-metric">
+          <span>{fmt(w.minutes)} دقیقه قبل</span>
+          <strong>{w.snapshot_id == null ? 'بدون سابقه' : fmt(w.pairs)+' قرارداد مشترک'}</strong>
+          <small>{w.repeated_payload ? 'پاسخ منبع تکراری است' : w.retrieved_at_utc ? formatPersianTehranTimestamp(w.retrieved_at_utc) : 'در بازه بررسی'}</small>
+        </div>)}
+      </div>}
+      <details><summary>علت حذف و روش شمارش</summary>
+        {Object.entries(report.counts).map(([key,count]) =>
+          <p key={key}>{blockers[key]} · {fmt(count)}</p>)}
+        <p>برای هر قرارداد فقط اولین علت ثبت می‌شود. آخرین دریافت در ۹۰ ثانیه منتهی به هر زمان هدف در همان روز تهران بررسی می‌شود. فاصله دریافت قیمت پایه و اختیار هم حداکثر ۹۰ ثانیه است.</p>
+      </details>
+    </>}
+    <small>این شمارش فقط پوشش داده را نشان می‌دهد. زمان تغییر مظنه، امکان اجرای سفارش و دقت پیش‌بینی هنوز تأیید نشده‌اند.</small>
+  </section>;
+}
+
 export function OptionsIntelligence() {
   const [universe, setUniverse] = useState([]);
   const [selected, setSelected] = usePreference('options-underlying-ids', null);
@@ -68,6 +105,7 @@ export function OptionsIntelligence() {
       <div><span className="oi-eyebrow" dir="ltr">OPTIONS INTELLIGENCE / RESEARCH</span><h2>مرکز نوسان‌گیری اختیار معامله</h2><p>انتخاب دارایی پایه، بررسی قراردادها و ارزیابی کیفیت داده برای معامله دستی</p></div>
       <span className="oi-state" data-state={status || 'loading'} role="status"><i/>{!data ? 'در حال دریافت' : status === 'OBSERVED' ? 'داده دریافت شد' : status === 'STALE' ? 'داده قدیمی' : 'منبع در دسترس نیست'}</span>
     </header>
+    <Coverage data={data} fmt={fmt} />
     <div className="oi-metrics">
       {[
         ['نمادهای بازار', data?.universe ? fmt(universe.length) : '—', 'دارایی پایه'],
@@ -107,7 +145,7 @@ export function OptionsIntelligence() {
       </div>
       <div className="oi-notice"><strong>تصمیم معاملاتی: <bdi>NOT_READY</bdi></strong><span>تازگی مظنه‌ها و شرایط اجرای معامله تأیید نشده‌اند. قیمت‌ها در واحد خام منبع هستند.</span>{data?.retrieved_at_utc && <small>دریافت: <bdi>{formatPersianTehranTimestamp(data.retrieved_at_utc)}</bdi> (تهران) · رکوردهای ردشده: {fmt(data.rejected)}</small>}</div>
       <div className="options-table" tabIndex={0} role="region" aria-label="جدول قراردادهای اختیار معامله"><table><thead><tr>{['نماد پایه','قرارداد','نوع','اعمال','سررسید شمسی (فرضی)','روز باقی‌مانده','آخرین معامله','تقاضا','عرضه','معاملات','سررسید','اسپرد','کیفیت داده','تحلیل'].map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead>
-      <tbody>{pageRows.map(r=><tr key={r.ins_code}><td>{r.underlying}</td><th scope="row">{r.symbol}</th><td><span className={'oi-type '+r.option_type}>{r.option_type==='call'?'خرید':'فروش'}</span></td><td>{fmt(r.strike_price)}</td><td><bdi title={'مقدار خام منبع: '+(r.expiry_raw??'—')}>{formatReportedExpiry(r.expiry_raw)}</bdi></td><td>{fmt(r.days_remaining_raw)}</td><td>{fmt(r.quality?.last_trade_price)}</td><td className="oi-bid">{fmt(r.bid)}</td><td className="oi-ask">{fmt(r.ask)}</td><td>{fmt(r.trade_count)}</td><td>{r.expiry_status==='REPORTED_EXPIRED'?'منقضی طبق منبع':r.expiry_status==='REPORTED_UNEXPIRED'?'منقضی نشده طبق منبع':'نامشخص'}</td><td>{r.quality?.spread_fraction==null?'—':fmt((100*r.quality.spread_fraction).toFixed(2))+'٪'}</td><td>{r.quality?.flags?.length ? <details className="oi-flags"><summary>{fmt(r.quality.flags.length)} هشدار</summary><ul>{r.quality.flags.map(f=><li key={f}><bdi>{f}</bdi></li>)}</ul></details> : '—'}</td><td><button type="button" onClick={()=>setScenarioId(r.ins_code)}>جزئیات</button></td></tr>)}</tbody></table></div>
+      <tbody>{pageRows.map(r=><tr key={r.ins_code}><td>{r.underlying}</td><th scope="row">{r.symbol}</th><td><span className={'oi-type '+r.option_type}>{r.option_type==='call'?'خرید':'فروش'}</span></td><td>{fmt(r.strike_price)}</td><td><bdi title={'مقدار خام منبع: '+(r.expiry_raw??'—')}>{formatReportedExpiry(r.expiry_raw)}</bdi></td><td>{fmt(r.days_remaining_raw)}</td><td>{fmt(r.quality?.last_trade_price)}</td><td className="oi-bid">{fmt(r.bid)}</td><td className="oi-ask">{fmt(r.ask)}</td><td>{fmt(r.trade_count)}</td><td>{r.expiry_status==='REPORTED_EXPIRED'?'منقضی طبق منبع':r.expiry_status==='REPORTED_UNEXPIRED'?'منقضی نشده طبق منبع':'نامشخص'}</td><td>{r.quality?.spread_fraction==null?'—':fmt((100*r.quality.spread_fraction).toFixed(2))+'٪'}</td><td>{r.quality?.flags?.length ? <details className="oi-flags"><summary>{fmt(r.quality.flags.length + (r.coverage_issue ? 1 : 0))} هشدار</summary><ul>{r.coverage_issue && <li>{blockers[r.coverage_issue]}</li>}{r.quality.flags.map(f=><li key={f}><bdi>{f}</bdi></li>)}</ul></details> : '—'}</td><td><button type="button" onClick={()=>setScenarioId(r.ins_code)}>جزئیات</button></td></tr>)}</tbody></table></div>
       {rows.length>0 && <nav className="options-pagination" aria-label="صفحه‌های قراردادهای اختیار معامله"><button type="button" disabled={currentPage===1} onClick={()=>setPage(1)}>اول</button><button type="button" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>قبلی</button><span aria-live="polite">صفحه {fmt(currentPage)} از {fmt(pageCount)} · {fmt(offset+1)} تا {fmt(Math.min(offset+pageSize,rows.length))} از {fmt(rows.length)}</span><button type="button" disabled={currentPage===pageCount} onClick={()=>setPage(currentPage+1)}>بعدی</button><button type="button" disabled={currentPage===pageCount} onClick={()=>setPage(pageCount)}>آخر</button></nav>}
       {!rows.length && <p className="oi-empty">{!data?'در حال دریافت قراردادها…':!ids.length?'نمادهای موردنظر را انتخاب کنید.':'قراردادی در داده موجود با این فیلتر یافت نشد.'}</p>}
       {scenarioRow && <OptionsScenario row={scenarioRow} onClose={()=>setScenarioId(null)}/>}
