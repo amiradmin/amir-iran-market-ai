@@ -25,3 +25,18 @@ class ReturnLearner(models.Model):
     name = models.CharField(max_length=64, primary_key=True)
     stats = models.JSONField(default=dict)
     last_origin = models.BigIntegerField(default=0)
+
+
+class DirectionShadow(models.Model):
+    """Paired, prospective predictions. Settlement belongs to the source trial."""
+    trial = models.ForeignKey(Trial, on_delete=models.CASCADE)
+    version = models.CharField(max_length=32)
+    predicted_at = models.DateTimeField()
+    training_rows = models.PositiveIntegerField()
+    training_batches = models.PositiveIntegerField()
+    predictions = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["version", "trial"], name="unique_direction_shadow")
+        ]

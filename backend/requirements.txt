@@ -1,3 +1,5 @@
 Django==5.2.20
 gunicorn==27.0.1
 psycopg[binary]==3.2.9
+lightgbm==4.6.0
+xgboost-cpu==3.1.3
