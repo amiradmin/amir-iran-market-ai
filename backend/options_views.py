@@ -14,6 +14,10 @@ from django.utils import timezone
 @never_cache
 def scan(request):
     selected = set(request.GET.getlist("underlying"))
+    scope = request.GET.get("scan_symbols")
+    scan_codes = None if scope is None else set(scope.split(","))
+    if scan_codes is not None and (len(scan_codes) > 500 or any(not code(i) for i in scan_codes)):
+        return JsonResponse({"error": "INVALID_SCAN_SYMBOLS"}, status=400)
     kind = request.GET.get("type", "both")
     if len(selected) > 500 or any(not code(s) for s in selected) or kind not in ("call", "put", "both"):
         return JsonResponse({"error": "INVALID_OPTIONS_FILTER"}, status=400)
@@ -43,7 +47,7 @@ def scan(request):
     if request.GET.get("view") == "timing":
         from backend.intraday.scanner import scan_market
         try:
-            screen = scan_market(source, status, as_of, lookup)
+            screen = scan_market(source, status, as_of, lookup, scan_codes)
         except DatabaseError:
             screen = {"status":"INSUFFICIENT_DATA", "reason":"DATABASE_ERROR"}
         from backend.intraday.engine import report

@@ -126,3 +126,39 @@ class TrialTests(TestCase):
             request = RequestFactory().get("/api/options/scan?view=timing&underlying=1&contract=2")
             payload = json.loads(scan(request).content)
             self.assertEqual(len(payload["rows"][0]["trial"]["horizons"]), 3)
+
+    def test_scanner_scope_precedes_ranking(self):
+        from .scanner import scan_market
+        snap, past = OptionsSnapshot.objects.first(), OptionsSnapshot.objects.last()
+        for record in [snap, past]:
+            template = record.rows[0]
+            record.rows = [dict(template, ins_code=str(i+10), underlying_code=str(i),
+                                ask=str(int(template["bid"])+i), volume=30 if record == snap else 20)
+                           for i in range(1,6)]
+            record.underlying_observations["rows"] = {str(i):{"last_price":"100"} for i in range(1,6)}
+        source = dict(rows=snap.rows, retrieved_at_utc=snap.retrieved_at.isoformat(),
+                      response_sha256=snap.response_sha256, underlying_observations=snap.underlying_observations)
+        def run(scope):
+            return scan_market(source, "OBSERVED", snap.retrieved_at, lambda a,b:past, scope)
+        self.assertEqual(len(run(None)["items"]), 3)
+        scoped = run({"4", "5"})
+        self.assertEqual(scoped["total"], 2)
+        self.assertEqual([i["underlying_code"] for i in scoped["items"]], ["4","5"])
+        self.assertEqual(run({"99"})["reason"], "NO_SYMBOLS")
+
+    def test_scan_filter_does_not_change_picker_universe(self):
+        import json
+        from django.test import RequestFactory
+        from backend.options_views import scan
+        self.tick(10, 112, 3, volume=20)
+        at = OptionsSnapshot.objects.first().retrieved_at
+        with patch("backend.options_history.datetime") as clock, patch("backend.options_views.timezone.now", return_value=at):
+            clock.now.return_value = at
+            def get(value):
+                return scan(RequestFactory().get("/api/options/scan", {"view":"timing", "scan_symbols":value}))
+            for value in ("", "1,", "bogus", "0"):
+                self.assertEqual(get(value).status_code, 400)
+            payload = json.loads(get("7,9").content)
+            self.assertEqual(payload["screen"]["total"], 0)
+            self.assertEqual(len(payload["universe"]), 1)
+            self.assertEqual(json.loads(get("1,9").content)["screen"]["liquid"], 1)

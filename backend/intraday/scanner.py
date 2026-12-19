@@ -7,12 +7,15 @@ from backend.options_quality import assess
 from .engine import eligible, GRACE
 
 
-def scan_market(source, status, now, lookup):
+def scan_market(source, status, now, lookup, scan_codes=None):
+    rows = [r for r in source["rows"] if scan_codes is None or r["underlying_code"] in scan_codes]
     at = datetime.fromisoformat(source["retrieved_at_utc"])
-    result = dict(total=len(source["rows"]), liquid=0, items=[], decision="NOT_READY",
+    result = dict(total=len(rows), liquid=0, items=[], decision="NOT_READY",
                   status="INSUFFICIENT_DATA", reason="STALE")
     if status != "OBSERVED" or not timedelta(0) <= now - at <= timedelta(seconds=120):
         return result
+    if not rows:
+        return {**result, "reason": "NO_SYMBOLS"}
     target = at - timedelta(minutes=5)
     prior = lookup(target-GRACE, target)
     if not prior or not same_day(at, prior.retrieved_at):
@@ -22,7 +25,7 @@ def scan_market(source, status, now, lookup):
     snap = SimpleNamespace(retrieved_at=at, underlying_observations=source.get("underlying_observations"))
     before = {identity(r): r for r in prior.rows}
     items = []
-    for row in source["rows"]:
+    for row in rows:
         past = before.get(identity(row))
         if not past or not eligible(row, snap) or not eligible(past, prior):
             continue

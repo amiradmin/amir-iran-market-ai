@@ -19,15 +19,52 @@ const reasons = {
   DATABASE_ERROR:'خواندن داده‌های ذخیره‌شده ممکن نیست.',
 };
 
-function MarketScreen({data,now,choose,contract}) {
+const normalizeSymbol = s => s.replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c]/g,'');
+
+function ScanPicker({universe,scope,apply}) {
+  const [draft,setDraft] = useState(null);
+  const [search,setSearch] = useState('');
+  const labels = new Map(universe.map(s=>[s.code,s.symbol]));
+  const name = id => labels.get(id) || id;
+  const close = () => {setDraft(null);setSearch('')};
+  const save = list => {apply(list);close()};
+  const toggle = id => setDraft(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
+  const options = [...new Set([...(draft||[]).filter(id=>!labels.has(id)),...labels.keys()])];
+  const visible = options.filter(id=>normalizeSymbol(name(id)).includes(normalizeSymbol(search)));
+  const tooMany = draft && (draft.length>500 || encodeURIComponent(draft.join(',')).length>3500);
+  return <section className="scan-picker">
+    <div className="chain-bar">
+      <span>{scope.length ? scope.slice(0,4).map(name).join('، ')+(scope.length>4?' و '+fmt(scope.length-4)+' نماد دیگر':'') : 'کل بازار'}</span>
+      <button type="button" aria-expanded={draft!==null} onClick={()=>draft?close():setDraft(scope)}>انتخاب نمادهای پایش</button>
+    </div>
+    {draft && <div className="scan-edit">
+      <input type="search" aria-label="جستجوی نماد پایه" placeholder="جستجوی نماد پایه" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <div className="scan-options">
+        {visible.map(id=><label key={id}><input type="checkbox" checked={draft.includes(id)} onChange={()=>toggle(id)}/>
+          {name(id)}{!labels.has(id)&&' · ناموجود'}</label>)}
+        {!visible.length && <small>نمادی پیدا نشد.</small>}
+      </div>
+      {tooMany && <small role="alert">تعداد انتخاب‌ها را کاهش بده یا کل بازار را انتخاب کن.</small>}
+      <div className="scan-actions">
+        <button disabled={!draft.length||tooMany} onClick={()=>save(draft)}>اعمال ({fmt(draft.length)})</button>
+        <button onClick={()=>save([])}>پایش کل بازار</button>
+        <button onClick={()=>setDraft([])}>پاک کردن</button>
+        <button onClick={close}>انصراف</button>
+      </div>
+      <small>انتخاب در همین مرورگر ذخیره می‌شود. جمع‌آوری داده برای کل بازار ادامه دارد.</small>
+    </div>}
+  </section>;
+}
+
+function MarketScreen({data,now,choose,contract,limited}) {
   const screen = data?.screen;
   if (!screen || data.collector) return null;
   const age = now-Date.parse(data.retrieved_at_utc);
   const recent = age>=0 && age<=120000 && data.status==='OBSERVED';
-  const reasons = {NO_HISTORY:'سابقه حدود پنج دقیقه قبل موجود نیست.', REPEATED:'پاسخ منبع تکراری است.',
+  const reasons = {NO_SYMBOLS:'برای نمادهای انتخاب‌شده قراردادی در داده‌های فعلی نیست.',NO_HISTORY:'سابقه حدود پنج دقیقه قبل موجود نیست.', REPEATED:'پاسخ منبع تکراری است.',
     DATABASE_ERROR:'تاریخچه در دسترس نیست.', STALE:'زمان داده معتبر نیست.'};
   return <section className="market-screen">
-    <strong>پایش کل بازار</strong>
+    <strong>{limited?'پایش نمادهای منتخب':'پایش کل بازار'}</strong>
     {!recent || screen.reason ? <p>{!recent?'داده به‌روز نیست.':reasons[screen.reason]}</p> :
       <><span> · {fmt(screen.liquid)} از {fmt(screen.total)} قرارداد با مظنه دوطرفه و معاملات تازه</span>
       <div className="screen-items">{screen.items.map(item=>
@@ -112,6 +149,8 @@ export function OptionsIntelligence() {
   const auto = useRef(true);
   const [universe, setUniverse] = useState([]);
   const [selected, setSelected] = usePreference('timing-underlying', null);
+  const [scope,setScope] = usePreference('scan-underlyings-v1',[]);
+  const scopeKey = scope.join(',');
   const legacy = ['توان'];
   const [kind, setKind] = usePreference('timing-type', 'both');
   const interval = 30;
@@ -126,6 +165,16 @@ export function OptionsIntelligence() {
   };
   const ids = Array.isArray(selected) ? selected.slice(0,1) : [];
   const key = ids.join('|');
+  const applyScope = list => {
+    setScope(list);
+    if (list.length && !list.includes(ids[0])) {
+      auto.current=true;
+      setSelected([list[0]]);
+      setKind('both');
+      setContract('');
+      setQuery('');
+    }
+  };
   useEffect(() => {
     const controller = new AbortController();
     let busy = false;
@@ -133,6 +182,7 @@ export function OptionsIntelligence() {
       if (busy) return;
       busy = true;
       const params = new URLSearchParams({type: kind,view:'timing',contract});
+      if (scopeKey) params.set('scan_symbols',scopeKey);
       if (key) key.split('|').forEach(id => params.append('underlying', id));
       try {
         const response = await fetch('/api/options/scan?' + params, {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]), cache: 'no-store'});
@@ -145,16 +195,16 @@ export function OptionsIntelligence() {
             choose(data.screen.items[0]);
           } else if (selected === null && data.universe.length) setSelected(data.universe.filter(s => legacy.includes(s.symbol)).map(s => s.code).slice(0,1));
         }
-        setResult({key, kind, contract, data});
+        setResult({key, scopeKey, kind, contract, data});
       } catch {
-        if (!controller.signal.aborted) setResult({key, kind, contract, data: {status:'UNAVAILABLE', rows:[]}});
+        if (!controller.signal.aborted) setResult({key, scopeKey, kind, contract, data: {status:'UNAVAILABLE', rows:[]}});
       } finally { busy = false; }
     }
     update();
     const timer = setInterval(update, ([30,60,300].includes(interval) ? interval : 60) * 1000);
     return () => { clearInterval(timer); controller.abort(); };
-  }, [key, kind, contract, interval, revision, selected === null]);
-  const data = result?.key === key && result?.kind === kind && result.contract === contract ? result.data : null;
+  }, [key, scopeKey, kind, contract, interval, revision, selected === null]);
+  const data = result?.key === key && result.scopeKey===scopeKey && result?.kind === kind && result.contract === contract ? result.data : null;
   const rows = data?.rows ?? [];
   const [now,setNow] = useState(Date.now);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer)},[]);
@@ -171,10 +221,11 @@ export function OptionsIntelligence() {
   return <section className="options-panel compact-chain timing" dir="rtl">
     <header className="chain-bar"><h1>زمان خرید و فروش اختیار</h1>
       <button onClick={()=>{setResult(null);setRevision(v=>v+1)}}>تازه‌سازی</button></header>
-    <MarketScreen data={data} now={now} contract={contract} choose={choose}/>
+    <ScanPicker universe={universe} scope={scope} apply={applyScope}/>
+    <MarketScreen limited={!!scope.length} data={data} now={now} contract={contract} choose={choose}/>
     <div className="timing-grid" onChangeCapture={()=>{auto.current=false}}>
       <label>دارایی پایه<select value={ids[0]||''} onChange={e=>{setSelected(e.target.value?[e.target.value]:[]);setContract('');setQuery('')}}>
-        <option value="">انتخاب دارایی</option>{universe.map(s=><option value={s.code} key={s.code}>{s.symbol}</option>)}</select></label>
+        <option value="">انتخاب دارایی</option>{universe.filter(s=>!scope.length||scope.includes(s.code)).map(s=><option value={s.code} key={s.code}>{s.symbol}</option>)}</select></label>
       <label>نوع اختیار<select value={kind} onChange={e=>{setKind(e.target.value);setContract('');setQuery('')}}>
         <option value="both">همه</option><option value="call">خرید</option><option value="put">فروش</option></select></label>
       <label>قرارداد<select value={row?.ins_code||''} onChange={e=>setContract(e.target.value)}>
