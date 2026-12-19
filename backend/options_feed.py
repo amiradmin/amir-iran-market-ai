@@ -66,10 +66,10 @@ def normalize(payload):
         raise ValueError("No recognizable option contracts")
     return list(rows.values()), rejected
 
-def snapshot():
+def snapshot(*, fresh=False):
     key = "options:bulk:v2"
     current = cache.get(key)
-    if current and (datetime.now(timezone.utc) - datetime.fromisoformat(current["retrieved_at_utc"])).total_seconds() < 60:
+    if not fresh and current and (datetime.now(timezone.utc) - datetime.fromisoformat(current["retrieved_at_utc"])).total_seconds() < 60:
         return current, "OBSERVED"
     if cache.add(key + ":lock", True, 30):
         try:

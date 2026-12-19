@@ -100,10 +100,10 @@ def _download() -> Snapshot | None:
     return Snapshot(rows, datetime.now(timezone.utc), hashlib.sha256(body).hexdigest(), len(raw))
 
 
-def market_snapshot() -> tuple[Snapshot | None, str]:
+def market_snapshot(*, bypass_cache=False) -> tuple[Snapshot | None, str]:
     with _cache_lock:
         current = cache.get("tsetmc:market-watch:snapshot")
-        if current and datetime.now(timezone.utc) - current.retrieved_at < timedelta(seconds=REFRESH_SECONDS):
+        if not bypass_cache and current and datetime.now(timezone.utc) - current.retrieved_at < timedelta(seconds=REFRESH_SECONDS):
             return current, "OBSERVED"
         if not cache.get("tsetmc:market-watch:backoff"):
             fresh = _download()

@@ -5,10 +5,10 @@ from backend.options_feed import snapshot
 from backend.market_watch import market_snapshot, SOURCE_URL as MARKET_URL
 
 def collect_once():
-    source, status = snapshot()
+    source, status = snapshot(fresh=True)
     if status != "OBSERVED" or not source or not source["rows"]:
         return None
-    observed, market_status = market_snapshot()
+    observed, market_status = market_snapshot(bypass_cache=True)
     underlying = {}
     if observed and market_status == 'OBSERVED':
         wanted = {r['underlying_code'] for r in source['rows']}
@@ -44,6 +44,16 @@ def latest():
         "venues": (record.underlying_observations or {}).get("venues", {}),
     }, "OBSERVED" if age <= 120 else "STALE"
 
+def processing():
+    from backend.intraday.models import ReturnLearner
+    from backend.intraday.returns import VERSION
+    try:
+        state = ReturnLearner.objects.filter(name=VERSION).first()
+        return state.stats.get("cycle") if state else None
+    except DatabaseError:
+        return None
+
+
 def health():
     try:
         record = OptionsSnapshot.objects.defer("rows").first()
@@ -54,4 +64,4 @@ def health():
     age = max(0, (datetime.now(timezone.utc) - record.retrieved_at).total_seconds())
     return {"status": "OBSERVED" if age <= 120 else "STALE" if age <= 900 else "UNAVAILABLE",
             "latest_snapshot_id": record.pk, "retrieved_at_utc": record.retrieved_at.isoformat(),
-            "snapshot_age_seconds": round(age), "exchange_session_status": "UNVERIFIED"}
+            "snapshot_age_seconds": round(age), "exchange_session_status": "UNVERIFIED", "processing": processing()}

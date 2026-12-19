@@ -261,3 +261,91 @@ class TrialTests(TestCase):
         self.assertEqual((result["n"],result["wins"]),(1,1))
         self.assertAlmostEqual(result["mean_net"],net(116,120))
         self.assertAlmostEqual(result["mae"],abs(net(116,120)-prediction["estimate"]))
+
+
+class CollectorOpeningTests(TestCase):
+    def test_opening_loop_without_browser(self):
+        from io import StringIO
+        from types import SimpleNamespace
+        from django.core.management import call_command
+        from backend.options_history import processing
+        from backend.options_coverage import TEHRAN
+
+        # Synthetic opening with no executable quotes before 09:00.
+        open_at = datetime(2026, 12, 19, 9, tzinfo=TEHRAN)
+        minute = -1
+        cycles = {}
+
+        def feed(*, fresh):
+            self.assertTrue(fresh)
+            at = open_at + timedelta(minutes=minute)
+            bid = 100+minute if minute >= 0 else 0
+            row = dict(symbol="fixture", underlying="base", ins_code="2", underlying_code="1",
+                       option_type="call", strike_price="90", expiry_raw="20270101",
+                       expiry_status="REPORTED_UNEXPIRED", days_remaining_raw=13,
+                       bid=str(bid), ask=str(bid+1), last_price=str(bid), bid_size=5,
+                       ask_size=5, trade_count=minute+1, volume=10*(minute+1))
+            return dict(retrieved_at_utc=at.isoformat(), rows=[row], rejected=0,
+                        source_url="https://example.invalid", response_sha256=str(minute)), "OBSERVED"
+
+        def market(*, bypass_cache):
+            self.assertTrue(bypass_cache)
+            return SimpleNamespace(retrieved_at=open_at+timedelta(minutes=minute),
+                                   response_sha256="fixture",rows=[{"ins_code":"1","last_price":"100"}]), "OBSERVED"
+
+        class EndLoop(Exception):
+            pass
+
+        def step(seconds):
+            nonlocal minute
+            cycles[minute] = processing()
+            if minute == 35:
+                raise EndLoop()
+            minute += 1
+
+        with patch("backend.options_history.snapshot", side_effect=feed), \
+             patch("backend.options_history.market_snapshot", side_effect=market), \
+             patch("backend.intraday.observations.venue", return_value=None), \
+             patch("backend.intraday.engine.timezone.now", side_effect=lambda:open_at+timedelta(minutes=minute)), \
+             patch("backend.management.commands.collect_options.time.sleep", side_effect=step), \
+             self.assertRaises(EndLoop):
+            call_command("collect_options", loop=True, interval=60, stdout=StringIO())
+        self.assertEqual(OptionsSnapshot.objects.count(),37)
+        self.assertTrue(all(cycles[i]["forecasts"]==0 for i in range(-1,5)))
+        self.assertEqual(cycles[5]["forecasts"],3)
+        self.assertEqual(cycles[5]["net_estimates"],0)
+        self.assertEqual(cycles[10]["completed"],1)
+        self.assertEqual(set(Trial.objects.filter(state="DONE").values_list("horizon",flat=True)),{5,15,30})
+
+    def test_missing_source_and_transient_database_error(self):
+        from io import StringIO
+        from django.db import DatabaseError
+        from django.core.management import call_command
+        class EndLoop(Exception):
+            pass
+        with patch("backend.management.commands.collect_options.collect_once",
+                   side_effect=[None, (OptionsSnapshot(pk=1,rows=[],retrieved_at=datetime.now(timezone.utc)),False)]) as collect, \
+             patch("backend.intraday.engine.advance",side_effect=[DatabaseError(),None]) as run, \
+             patch("backend.management.commands.collect_options.time.sleep",side_effect=[None,None,EndLoop()]), \
+             self.assertRaises(EndLoop):
+            call_command("collect_options", loop=True, stdout=StringIO(),stderr=StringIO())
+        self.assertEqual(collect.call_count,2)
+        self.assertEqual(run.call_count,2)
+
+    def test_collector_bypasses_cache_but_never_promotes_stale_data(self):
+        from django.core.cache import cache
+        from backend import options_feed, market_watch
+        now = datetime.now(timezone.utc)
+        option_key = "options:bulk:v2"
+        base_key = "tsetmc:market-watch:snapshot"
+        cache.set(option_key, {"retrieved_at_utc":now.isoformat()}, 60)
+        cache.set(base_key, market_watch.Snapshot([],now,"fixture",0),60)
+        self.addCleanup(cache.delete_many,[option_key,base_key,base_key+":backoff"])
+        with patch.object(options_feed,"urlopen",side_effect=TimeoutError()) as options, \
+             patch.object(market_watch,"_download",return_value=None) as base:
+            self.assertEqual(options_feed.snapshot()[1],"OBSERVED")
+            self.assertEqual(market_watch.market_snapshot()[1],"OBSERVED")
+            self.assertEqual(options_feed.snapshot(fresh=True)[1],"STALE")
+            self.assertEqual(market_watch.market_snapshot(bypass_cache=True)[1],"STALE")
+            options.assert_called_once()
+            base.assert_called_once()

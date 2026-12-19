@@ -56,6 +56,28 @@ function ScanPicker({universe,scope,apply}) {
   </section>;
 }
 
+function AgentCycle({data,now}) {
+  if (!data) return null;
+  const cycle=data.processing || data.collector?.processing;
+  const age=now-Date.parse(cycle?.retrieved);
+  const recent=data.status==='OBSERVED' && age>=0 && age<=120000;
+  const phases={
+    WARMUP:'در انتظار سابقه پنج دقیقه‌ای',
+    NO_BASE:'قیمت دارایی پایه نرسیده',
+    NO_ACTIVITY:'در انتظار مظنه معتبر و معاملات تازه',
+    TRACKING:'در حال ارزیابی پیش‌بینی‌های قبلی',
+    FORECAST:'پیش‌بینی آزمایشی ثبت شد'
+  };
+  const message=!cycle?'پردازش هنوز تأیید نشده':!recent?'پردازش به‌روز تأیید نشده':
+    cycle.snapshot_id!==data.snapshot_id?'در انتظار پردازش آخرین دریافت':phases[cycle.reason];
+  return <details>
+    <summary>ایجنت · {message}</summary>
+    {cycle && <small>آخرین نوبت کل بازار · {formatPersianTehranTimestamp(cycle.retrieved)} · {fmt(cycle.contracts)} قرارداد
+      <br/>پیش‌بینی جدید {fmt(cycle.forecasts)} · برآورد بازده خالص {fmt(cycle.net_estimates)} · در انتظار نتیجه {fmt(cycle.active)} · ارزیابی تکمیل‌شده {fmt(cycle.completed)}</small>}
+    <small>هر افق جداگانه شمرده می‌شود. ثبت پیش‌بینی به معنی صدور سیگنال نیست.</small>
+  </details>;
+}
+
 function VenueStatus({data,now}) {
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran'}).format(now).replaceAll('-','');
   return <div className="venues">{[['1','بورس'],['2','فرابورس']].map(([flow,label])=>{
@@ -319,6 +341,7 @@ export function OptionsIntelligence() {
     <header className="chain-bar"><h1>زمان خرید و فروش اختیار</h1>
       <button onClick={()=>{setResult(null);setRevision(v=>v+1)}}>تازه‌سازی</button></header>
     <VenueStatus data={data} now={now}/>
+    <AgentCycle data={data} now={now}/>
     <ScanPicker universe={universe} scope={scope} apply={applyScope}/>
     <MarketScreen limited={!!scope.length} data={data} now={now} contract={contract} choose={choose}/>
     <div className="timing-grid" onChangeCapture={()=>{auto.current=false}}>

@@ -73,6 +73,10 @@ def advance(snap):
     state = learner.begin(snap)
     if state is None:
         return
+    cycle = dict(snapshot_id=snap.pk, retrieved=snap.retrieved_at.isoformat(),
+                 contracts=len(snap.rows), forecasts=0, net_estimates=0,
+                 active=0, completed=0, reason="WARMUP")
+    state.stats["cycle"] = cycle
     current = {key(r): r for r in snap.rows}
     busy = set()
     changed = []
@@ -83,11 +87,13 @@ def advance(snap):
         if trial.state == "OPEN":
             busy.add((trial.contract, trial.horizon))
     Trial.objects.bulk_update(settled, ["outcome", "state"], batch_size=100)
+    cycle.update(active=len(busy), completed=sum(t.state == "DONE" for t in settled))
     target = snap.retrieved_at - timedelta(minutes=5)
     prior = OptionsSnapshot.objects.filter(retrieved_at__range=(target-GRACE, target)).first()
     if not prior or not same_day(target, snap.retrieved_at) or not same_day(prior.retrieved_at, snap.retrieved_at):
         learner.finish(state, settled)
-        return
+        return cycle
+    cycle["reason"] = "NO_BASE" if not snap.underlying_observations.get("rows") else "NO_ACTIVITY"
     previous = {key(r): r for r in prior.rows}
     for contract, row in current.items():
         past = previous.get(contract)
@@ -95,6 +101,7 @@ def advance(snap):
             continue
         if row["trade_count"] <= past["trade_count"]:
             continue
+        cycle["reason"] = "TRACKING"
         bid = float(row["bid"])
         change = .5 * (bid / float(past["bid"]) - 1)
         evidence = dict(previous=prior.pk, hash=snap.response_sha256, bid=bid,
@@ -109,7 +116,11 @@ def advance(snap):
                                          state, row["option_type"], h, x, flat)}, created=now,
                                      due=now+timedelta(minutes=h)))
     Trial.objects.bulk_create(changed, ignore_conflicts=True, batch_size=200)
+    cycle.update(forecasts=len(changed), active=len(busy)+len(changed),
+                 net_estimates=sum(t.evidence["learner"]["estimate"] is not None for t in changed))
+    cycle["reason"] = "FORECAST" if changed else "TRACKING" if busy else cycle["reason"]
     learner.finish(state, settled)
+    return cycle
 
 
 def replay(group):

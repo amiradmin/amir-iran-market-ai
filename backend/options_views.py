@@ -5,7 +5,7 @@ from django.db import DatabaseError
 from backend.models import OptionsSnapshot
 from backend.options_coverage import audit
 from backend.options_feed import code
-from backend.options_history import latest, health
+from backend.options_history import latest, health, processing
 from backend.options_quality import assess
 from backend.options_quantitative import research_context
 from django.utils import timezone
@@ -45,6 +45,7 @@ def scan(request):
         coverage = {"status": "INSUFFICIENT_DATA", "decision": "NOT_READY", "reason": "HISTORY_ERROR"}
     screen = None
     if request.GET.get("view") == "timing":
+        source["processing"] = processing()
         from backend.intraday.scanner import scan_market
         try:
             screen = scan_market(source, status, as_of, lookup, scan_codes)
