@@ -21,7 +21,7 @@ def scan(request):
         return JsonResponse({"error": "INVALID_OPTIONS_FILTER"}, status=400)
     source, status = latest()
     if source is None:
-        return JsonResponse({"status": status, "universe": [], "rows": [], "decision": "NOT_READY"}, status=503)
+        return JsonResponse({"status": status, "collector": health(), "universe": [], "rows": [], "decision": "NOT_READY"}, status=503)
     universe = {}
     for row in source["rows"]:
         item = universe.setdefault(row["underlying_code"], {"code": row["underlying_code"], "symbol": row["underlying"], "count": 0})
@@ -38,14 +38,15 @@ def scan(request):
         coverage = audit(rows, source, status, as_of, lookup)
     except DatabaseError:
         coverage = {"status": "INSUFFICIENT_DATA", "decision": "NOT_READY", "reason": "HISTORY_ERROR"}
-    volatility = volatility_by_code(set(universe), as_of)
-    trends = kalman_by_code(selected.intersection(universe), as_of)
-    for key, item in universe.items():
-        item["volatility"] = volatility[key]
-        item["kalman"] = trends.get(key)
-    for row in rows:
-        row["quantitative"] = research_context(row, observations)
-        row["quantitative"]["historical_volatility"] = volatility[row["underlying_code"]]
+    if request.GET.get("view") != "timing":
+        volatility = volatility_by_code(set(universe), as_of)
+        trends = kalman_by_code(selected.intersection(universe), as_of)
+        for key, item in universe.items():
+            item["volatility"] = volatility[key]
+            item["kalman"] = trends.get(key)
+        for row in rows:
+            row["quantitative"] = research_context(row, observations)
+            row["quantitative"]["historical_volatility"] = volatility[row["underlying_code"]]
     return JsonResponse({
         **{k: v for k, v in source.items() if k not in ("rows", "underlying_observations")},
         "status": status, "decision": "NOT_READY", "chain_status": "SOURCE_REPORTED", "coverage": coverage,

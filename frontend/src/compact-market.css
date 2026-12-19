@@ -1,47 +1,31 @@
-.compact-market.workspace:not(:has(> .sidebar)) { display:block; background:#0b1520 }
-.compact-market.workspace:not(:has(> .sidebar)) main { max-inline-size:76rem; padding:clamp(.65rem,3vw,2.4rem) }
-.options-panel.compact-chain { background:transparent; border:0; padding:0; border-radius:0; font-size:.92rem }
-.compact-chain .chain-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; margin-block:1rem }
-.compact-chain h1 { font-size:clamp(1.15rem,3vw,1.55rem); margin:0; margin-inline-end:auto; color:#f3f8fc }
-.compact-chain .chain-bar span,.chain-row small { color:#aabed0; font-size:.82rem }
-.chain-row small { display:block; font-weight:400 }
-.compact-chain button,.compact-chain select,.compact-chain input[type=search] {
-  background:#132537; color:#e4edf5; border:1px solid #33495b; border-radius:.5rem;
-  padding:.42rem .8rem; font:inherit; min-height:2.4rem; cursor:pointer
+.workspace.compact-market { display:block; background:#0b1520; color:#e7eef6 }
+.workspace.compact-market main { max-inline-size:54rem; padding:clamp(.8rem,3vw,2rem) }
+.options-panel.timing { border:none; background:transparent; padding:0; font-size:.95rem }
+.timing .chain-bar { display:flex; justify-content:space-between; align-items:center; gap:1rem }
+.timing h1 { font-size:clamp(1.2rem,4vw,1.65rem); margin:0; color:#f3f8fc }
+.timing h2 { font-size:1.04rem; margin-block:1.2rem .4rem }
+.timing small,.timing p { color:#b6cadd; line-height:1.9; display:block; margin-block:.45rem }
+.timing button,.timing select,.timing input {
+  background:#132537; color:#e4edf5; border:1px solid #405669; border-radius:.55rem;
+  padding:.55rem .65rem; font:inherit; min-height:2.6rem; width:100%; min-width:0; margin-top:.3rem
 }
-.compact-chain button:hover,.compact-chain button[aria-expanded=true] { border-color:#69c7bd }
-.compact-chain button:disabled { opacity:.5; cursor:default }
-.compact-chain button[aria-pressed=true] { color:#082321; background:#80dfce; border-color:#80dfce }
-.chain-tabs { display:flex; gap:.25rem; margin-inline-end:auto }
-.chain-picker .options-symbols { max-height:16rem; overflow:auto }
-.compact-chain summary { cursor:pointer; padding-block:.7rem; color:#bcd1de }
-.chain-status { margin-block:1rem; border-inline-start:3px solid #e8bb67; padding-inline:1rem; background:#1b222a }
-.chain-status > summary { color:#f4d395 }
-.chain-status[open] { padding-bottom:1rem }
-.chain-scroll { overflow:auto; background:#101f2e; border-radius:.8rem; border:1px solid #26394b }
-.chain-scroll > table { width:100%; border-collapse:collapse; text-align:right; color:#e3edf6; font-size:.95rem; font-variant-numeric:tabular-nums }
-.chain-scroll > table > thead th,.chain-row > * { padding:.65rem 1rem; text-align:start; white-space:nowrap; border-bottom:1px solid #253748 }
-.chain-scroll > table > thead th { background:#182b3c; color:#b6cadd; font-weight:500; font-size:.85rem }
-.chain-row:hover { background:#162939 }
-.chain-row .oi-bid { color:#84dfc9 }
-.chain-row .oi-ask { color:#ffb6a9 }
-.chain-detail > td { padding:1rem; white-space:normal; background:#0b1926 }
-.chain-empty { text-align:center; padding:3rem .5rem; color:#bcd1de }
-.compact-chain footer span { margin-inline-end:auto }
-@media(max-width:680px) {
-  .compact-chain h1 { flex-basis:100% }
-  .compact-chain header span { margin-inline-end:auto }
-  .compact-chain button { padding:.4rem .55rem; font-size:.84rem }
-  .chain-scroll,.chain-scroll > table,.chain-scroll > table > tbody,.chain-detail,.chain-detail > td { display:block; width:100%; min-width:0 }
-  .chain-scroll > table > thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
-  .chain-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-bottom:1px solid #385065; padding:.55rem; gap:.45rem; align-items:center }
-  .chain-row > * { padding:0; border:none; white-space:normal; overflow-wrap:anywhere; font-size:.85rem }
-  .chain-row > td::before { display:block; color:#aabed0; font-size:.75rem }
-  .chain-row > :nth-child(2)::before { content:"اعمال" }
-  .chain-row > :nth-child(3)::before { content:"سررسید" }
-  .chain-row > :nth-child(4)::before { content:"تقاضا" }
-  .chain-row > :nth-child(5)::before { content:"عرضه" }
-  .chain-row > :nth-child(6)::before { content:"شکاف" }
-  .chain-row > :last-child { grid-column:1/-1 }
-  .chain-row button { width:100% }
+.timing input::placeholder { color:#aabed0 }
+.timing button { width:auto; background:#80dfce; color:#082321; cursor:pointer; white-space:nowrap }
+.timing select,.timing summary { cursor:pointer }
+.timing summary { color:#8edfcf }
+.timing-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8rem; margin-block:1rem }
+.timing-grid label { min-width:0 }
+.timing-grid div { background:#122333; border-radius:.7rem; padding:1rem; color:#b6cadd }
+.timing-grid b { display:block; color:white; font-size:clamp(1rem,3vw,1.55rem); overflow-wrap:anywhere }
+.timing-grid .oi-bid { color:#80dfce }
+.timing-grid .oi-ask { color:#ffc2ac }
+.timing-message { margin-block:1.1rem; padding:1rem; background:#1b252e; border-inline-start:3px solid #e8bb67; border-radius:.45rem }
+.timing-message strong { font-size:1.15rem; color:#f4d395 }
+.timing-model { padding-block:0 1rem; border-block:1px solid #294052 }
+@media(max-width:540px) {
+  .timing-grid { gap:.4rem; font-size:.82rem }
+  .timing-grid div { padding:.55rem }
+  .timing-grid:first-of-type { grid-template-columns:1fr 1fr }
+  .timing-grid:first-of-type label:last-child { grid-column:1/-1 }
+  .timing-grid input { padding:.35rem }
 }

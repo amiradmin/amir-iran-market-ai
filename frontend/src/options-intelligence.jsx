@@ -3,8 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { usePreference } from './preferences';
 import './options-intelligence.css';
 import './compact-market.css';
-import { OptionsScenario } from './options-scenario';
-import { OptionsKalman } from './options-kalman';
+import { alerts, evaluate, keyFor, observe, usable } from './timing.mjs';
 
 const blockers = {
   QUOTE: 'مظنه دوطرفه نامعتبر یا ناقص',
@@ -13,52 +12,78 @@ const blockers = {
   EXPIRY: 'سررسید گذشته یا نامشخص',
 };
 
-function Coverage({data, fmt}) {
-  const report = data?.coverage;
-  const total = data?.rows?.length;
-  let message;
-  if (!data) message = 'در حال بررسی داده‌ها…';
-  else if (data.status !== 'OBSERVED' || report?.reason === 'CLOCK_OR_AGE')
-    message = 'داده به‌روز در دسترس نیست.';
-  else if (!total) message = 'یک دارایی پایه انتخاب کن یا فیلتر قراردادها را تغییر بده.';
-  else if (!report || report.reason) message = 'بررسی تاریخچه در دسترس نیست.';
-  return <section className="oi-block" aria-label="پوشش داده">
-    <h3>پایش نوسان‌گیری · سیگنال غیرفعال</h3>
-    {message ? <p>{message}</p> : <>
-      <p>{fmt(report.usable)} از {fmt(total)} قرارداد، مظنه و حجم دوطرفه، سررسید گزارش‌شده و قیمت پایه نزدیک به زمان دریافت دارند.</p>
-      {!!report.windows.length && <div className="oi-metrics">
-        {report.windows.map(w => <div key={w.minutes} className="oi-metric">
-          <span>{fmt(w.minutes)} دقیقه قبل</span>
-          <strong>{w.snapshot_id == null ? 'بدون سابقه' : fmt(w.pairs)+' قرارداد مشترک'}</strong>
-          <small>{w.repeated_payload ? 'پاسخ منبع تکراری است' : w.retrieved_at_utc ? formatPersianTehranTimestamp(w.retrieved_at_utc) : 'در بازه بررسی'}</small>
-        </div>)}
-      </div>}
-      <details><summary>علت حذف و روش شمارش</summary>
-        {Object.entries(report.counts).map(([key,count]) =>
-          <p key={key}>{blockers[key]} · {fmt(count)}</p>)}
-        <p>برای هر قرارداد فقط اولین علت ثبت می‌شود. آخرین دریافت در ۹۰ ثانیه منتهی به هر زمان هدف در همان روز تهران بررسی می‌شود. فاصله دریافت قیمت پایه و اختیار هم حداکثر ۹۰ ثانیه است.</p>
+const fmt = v => v == null ? '—' : Number(v).toLocaleString('fa-IR',{maximumFractionDigits:2});
+const percent = v => v == null ? '—' : fmt(v*100)+'٪';
+const reasons = {
+  NO_SNAPSHOTS:'جمع‌آورنده هنوز داده‌ای ذخیره نکرده است.',
+  DATABASE_ERROR:'خواندن داده‌های ذخیره‌شده ممکن نیست.',
+};
+
+function Monitor({data,row,now}) {
+  const id = keyFor(row);
+  const [state,setState] = usePreference('timing-history:'+id,{});
+  const [levels,setLevels] = usePreference('timing-alerts:'+id,{});
+  const valid = usable(data,row,now);
+  useEffect(()=>{
+    if (valid) setState(prev=>observe(prev,data,row,Date.now()));
+  },[data,row,valid]);
+  const invalid = +levels.stop>0 && +levels.target>0 && +levels.stop>=+levels.target;
+  const hits = valid && !invalid ? alerts(row,levels) : [];
+  const headline = hits.join(' · ');
+  useEffect(()=>{
+    if (!headline) return;
+    const original = document.title;
+    document.title = row.symbol+' · '+headline;
+    return ()=>{document.title=original};
+  },[headline,row.symbol]);
+  const metrics = evaluate(state);
+  const pending = state.pending;
+  const current = valid && metrics.show && pending && now<pending.due &&
+    state.last?.id===data.snapshot_id;
+  const problem = blockers[row.coverage_issue] || (row.days_remaining_raw<=0 ? 'سررسید امروز یا نامعتبر است' :
+    row.quality?.spread_fraction>.05 ? 'شکاف قیمت بیش از ۵٪ است' :
+    !row.quality?.last_trade_price ? 'معامله تأییدشده‌ای گزارش نشده' : 'زمان یا کیفیت داده کافی نیست');
+  return <>
+    <div className="timing-message" role="status">
+      <strong>{!valid ? 'پایش متوقف است' : hits.length ? hits.join(' · ') : 'در انتظار شواهد بیشتر'}</strong>
+      <p>{!valid ? problem : 'تازگی سفارش‌ها و امکان اجرا تأیید نشده است. سیگنال خرید یا فروش فعال نیست.'}</p>
+    </div>
+    <div className="timing-grid">
+      <div>عرضه برای خرید<b className="oi-ask">{+row.ask>0?fmt(row.ask):'—'}</b></div>
+      <div>تقاضا برای فروش<b className="oi-bid">{+row.bid>0?fmt(row.bid):'—'}</b></div>
+      <div>شکاف قیمت<b>{percent(row.quality?.spread_fraction)}</b></div>
+    </div>
+    <p>اعمال {fmt(row.strike_price)} · سررسید <bdi>{formatReportedExpiry(row.expiry_raw)}</bdi> · قیمت‌ها در واحد خام منبع</p>
+    {valid && <p>برای جبران فاصله خرید و فروش، تقاضا باید {percent(+row.ask/+row.bid-1)} رشد کند. کارمزد و لغزش قیمت در این عدد لحاظ نشده‌اند.</p>}
+    <section className="timing-model">
+      <h2>پیش‌بینی ۱۵ دقیقه‌ای تقاضا</h2>
+      {current ? <p>تغییر آزمایشی نسبت به تقاضای {fmt(pending.origin.bid)} تا <bdi>{formatPersianTehranTimestamp(new Date(pending.due).toISOString())}</bdi> برابر <bdi>{percent(pending.change)}</bdi> است.</p> :
+        <p>{!metrics.enough ? 'برای ارزیابی حداقل ۳۰ نمونه در ۵ روز با داده کافی لازم است.' : !metrics.show ? 'خطای مدل از فرض قیمت ثابت کمتر نشده است.' : 'در انتظار نمونه معتبر بعدی'}</p>}
+      <details><summary>{fmt(metrics.n)} نتیجه در {fmt(metrics.days)} روز · روش ارزیابی</summary>
+        <p>نصف تغییر نسبی تقاضا در ۵ تا ۷ دقیقه گذشته برای ۱۵ دقیقه بعد ثبت می‌شود. خطای مطلق میانگین مدل {percent(metrics.error)} و مبنای قیمت ثابت {percent(metrics.baseline)} است.</p>
+        <p>نمونه‌ها فقط هنگام باز بودن این صفحه برای همین قرارداد در مرورگر ذخیره می‌شوند. تعداد نتایج از دست‌رفته {fmt(state.missed||0)} است. اگر این تعداد از یک پنجم نتایج ثبت‌شده بیشتر شود، پیش‌بینی نمایش داده نمی‌شود.</p>
+        <p>این آزمون بر اساس زمان دریافت است. قیمت قابل اجرا، هزینه‌ها و سود را پیش‌بینی نمی‌کند.</p>
       </details>
-    </>}
-    <small>این شمارش فقط پوشش داده را نشان می‌دهد. زمان تغییر مظنه، امکان اجرای سفارش و دقت پیش‌بینی هنوز تأیید نشده‌اند.</small>
-  </section>;
+    </section>
+    <h2>هشدارهای من</h2>
+    <div className="timing-grid">{[['entry','سقف خرید'],['target','هدف فروش'],['stop','حد ضرر']].map(([key,title])=>
+      <label key={key}>{title}<input type="number" min="0" step="any" placeholder="اختیاری" value={levels[key]??''}
+        onChange={e=>setLevels({...levels,[key]:e.target.value})}/></label>)}</div>
+    <small>{invalid?'حد ضرر باید پایین‌تر از هدف باشد.': 'هشدار فقط در همین صفحه و عنوان برگه و بر اساس سطح‌های انتخابی شماست. سفارش خودکار ثبت نمی‌شود.'}</small>
+  </>;
 }
 
 export function OptionsIntelligence() {
   const [universe, setUniverse] = useState([]);
-  const [selected, setSelected] = usePreference('options-underlying-ids', null);
+  const [selected, setSelected] = usePreference('timing-underlying', null);
   const legacy = ['توان'];
-  const [kind, setKind] = usePreference('options-type', 'both');
-  const [interval, setIntervalSeconds] = usePreference('options-interval', 60);
+  const [kind, setKind] = usePreference('timing-type', 'both');
+  const interval = 30;
   const [query, setQuery] = useState('');
-  const [selectedOnly, setSelectedOnly] = useState(false);
-  const [scenarioId, setScenarioId] = useState(null);
-  const [symbolsOpen, setSymbolsOpen] = useState(false);
+  const [contract,setContract] = usePreference('timing-contract','');
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
-  const [page, setPage] = useState(1);
-  const [savedPageSize, setPageSize] = usePreference('options-page-size', 25);
-  const pageSize = [25,50,100].includes(savedPageSize) ? savedPageSize : 25;
-  const ids = Array.isArray(selected) ? selected : [];
+  const ids = Array.isArray(selected) ? selected.slice(0,1) : [];
   const key = ids.join('|');
   useEffect(() => {
     const controller = new AbortController();
@@ -66,15 +91,16 @@ export function OptionsIntelligence() {
     async function update() {
       if (busy) return;
       busy = true;
-      const params = new URLSearchParams({type: kind});
+      const params = new URLSearchParams({type: kind,view:'timing'});
       if (key) key.split('|').forEach(id => params.append('underlying', id));
       try {
         const response = await fetch('/api/options/scan?' + params, {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]), cache: 'no-store'});
         const data = await response.json();
         if (controller.signal.aborted) return;
+        if (!response.ok && !data.collector) throw Error('scan');
         if (Array.isArray(data.universe) && ['OBSERVED','STALE'].includes(data.status)) {
           setUniverse(data.universe);
-          if (selected === null && data.universe.length) setSelected(data.universe.filter(s => Array.isArray(legacy) && legacy.includes(s.symbol)).map(s => s.code));
+          if (selected === null && data.universe.length) setSelected(data.universe.filter(s => legacy.includes(s.symbol)).map(s => s.code).slice(0,1));
         }
         setResult({key, kind, data});
       } catch {
@@ -87,91 +113,32 @@ export function OptionsIntelligence() {
   }, [key, kind, interval, revision, selected === null]);
   const data = result?.key === key && result?.kind === kind ? result.data : null;
   const rows = data?.rows ?? [];
-  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const offset = (currentPage - 1) * pageSize;
-  const pageRows = rows.slice(offset, offset + pageSize);
-  useEffect(() => { setPage(1); }, [key, kind, pageSize]);
-  useEffect(() => { if (data && page > pageCount) setPage(pageCount); }, [data, page, pageCount]);
-  const active = universe.filter(s => ids.includes(s.code));
+  const [now,setNow] = useState(Date.now);
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer)},[]);
+  const row = rows.find(r=>r.ins_code===contract && r.underlying_code===ids[0]);
+  const stamp = data?.retrieved_at_utc || data?.collector?.retrieved_at_utc;
+  const message = !data ? 'در حال دریافت داده‌ها…' :
+    data.collector ? reasons[data.collector.reason] || 'آخرین داده بیش از ۱۵ دقیقه قدمت دارد.' :
+    !['OBSERVED','STALE'].includes(data.status) ? 'درخواست زنجیره اختیار ناموفق بود. اتصال به سرویس را بررسی کن.' :
+    !ids.length ? 'دارایی پایه را انتخاب کن.' :
+    !rows.length ? 'قراردادی پیدا نشد. دارایی یا نوع قرارداد را تغییر بده.' :
+    !row ? 'برای بررسی زمان ورود و خروج، قرارداد را انتخاب کن.' : '';
   const normalize = s => s.replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c]/g,'');
-  const number = new Intl.NumberFormat('fa-IR');
-  const fmt = v => v == null ? '—' : number.format(v);
-  const visibleSymbols = universe.filter(s => (!selectedOnly || ids.includes(s.code)) && normalize(s.symbol).includes(normalize(query)));
-  const status = data?.status;
-  const unavailable = data && !['OBSERVED','STALE'].includes(status);
-  const old = status === 'STALE' || data?.coverage?.reason === 'CLOCK_OR_AGE';
-  const empty = !data ? 'در حال دریافت داده‌ها…' : unavailable ? 'داده در دسترس نیست. دوباره تلاش کن.'
-    : !active.length ? 'از فهرست دارایی‌ها یک نماد انتخاب کن.' : 'قراردادی با این فیلتر پیدا نشد.';
-  const refresh = () => { setResult(null); setRevision(v=>v+1); };
-  return <section id="options-intelligence" className="options-panel compact-chain" dir="rtl">
-    <header className="chain-bar">
-      <h1>دیده‌بان اختیار معامله</h1>
-      <span role="status">{!data ? 'در حال دریافت…' : unavailable ? 'قطع ارتباط' : old ? 'داده قدیمی یا زمان نامعتبر' :
-        'دریافت ' + formatPersianTehranTimestamp(data.retrieved_at_utc)}</span>
-      <button onClick={refresh}>تازه‌سازی</button>
-    </header>
-    <div className="chain-bar">
-      <button aria-expanded={symbolsOpen} onClick={()=>setSymbolsOpen(!symbolsOpen)}>
-        {active.length ? active.slice(0,2).map(s=>s.symbol).join('، ') + (active.length>2 ? ' و '+fmt(active.length-2)+' دیگر' : '') : 'انتخاب دارایی'} ▾
-      </button>
-      <div className="chain-tabs" role="group" aria-label="نوع قرارداد">
-        {[['both','همه'],['call','اختیار خرید'],['put','اختیار فروش']].map(([value,label])=>
-          <button key={value} aria-pressed={kind===value} onClick={()=>setKind(value)}>{label}</button>)}
-      </div>
-      <span>{data && !unavailable && fmt(rows.length)+' قرارداد'}</span>
+  const choices = rows.filter(r=>normalize(r.symbol).includes(normalize(query)));
+  return <section className="options-panel compact-chain timing" dir="rtl">
+    <header className="chain-bar"><h1>زمان خرید و فروش اختیار</h1>
+      <button onClick={()=>{setResult(null);setRevision(v=>v+1)}}>تازه‌سازی</button></header>
+    <div className="timing-grid">
+      <label>دارایی پایه<select value={ids[0]||''} onChange={e=>{setSelected(e.target.value?[e.target.value]:[]);setContract('');setQuery('')}}>
+        <option value="">انتخاب دارایی</option>{universe.map(s=><option value={s.code} key={s.code}>{s.symbol}</option>)}</select></label>
+      <label>نوع اختیار<select value={kind} onChange={e=>{setKind(e.target.value);setContract('');setQuery('')}}>
+        <option value="both">همه</option><option value="call">خرید</option><option value="put">فروش</option></select></label>
+      <label>قرارداد<select value={row?.ins_code||''} onChange={e=>setContract(e.target.value)}>
+        <option value="">انتخاب قرارداد</option>{choices.map(r=><option key={r.ins_code} value={r.ins_code}>{r.symbol} · {formatReportedExpiry(r.expiry_raw)}</option>)}</select></label>
     </div>
-    {symbolsOpen && <section className="chain-picker">
-      <div className="chain-bar">
-        <input type="search" aria-label="جستجوی دارایی" placeholder="جستجوی دارایی" value={query} onChange={e=>setQuery(e.target.value)}/>
-        <label><input type="checkbox" checked={selectedOnly} onChange={e=>setSelectedOnly(e.target.checked)}/> فقط انتخاب‌شده‌ها</label>
-        <button onClick={()=>setSelected([])}>پاک کردن</button>
-        <button onClick={()=>setSymbolsOpen(false)}>بستن</button>
-      </div>
-      <div className="options-symbols">{visibleSymbols.map(s=>
-        <label key={s.code}><input type="checkbox" checked={ids.includes(s.code)} disabled={ids.length>=500&&!ids.includes(s.code)}
-          onChange={e=>setSelected(e.target.checked?[...ids,s.code]:ids.filter(id=>id!==s.code))}/> {s.symbol}</label>)}
-        {!visibleSymbols.length && 'نمادی پیدا نشد.'}</div>
-    </section>}
-    <details className="chain-status">
-      <summary>سیگنال غیرفعال · {old ? 'زمان داده معتبر نیست' : unavailable ? 'داده در دسترس نیست' : 'تازگی مظنه‌ها تأیید نشده'} · بررسی داده‌ها</summary>
-      <Coverage data={data} fmt={fmt}/>
-      <label>دریافت خودکار هر <select value={interval} onChange={e=>setIntervalSeconds(Number(e.target.value))}>
-        {[30,60,300].map(n=><option key={n} value={n}>{fmt(n)} ثانیه</option>)}</select></label>
-    </details>
-    {!pageRows.length ? <p className="chain-empty" role="status">{empty}</p> : <>
-      <div className="chain-scroll">
-        <table aria-label="زنجیره اختیار معامله">
-          <thead><tr>{['قرارداد','اعمال','سررسید','تقاضا','عرضه','شکاف','بررسی'].map(t=><th key={t}>{t}</th>)}</tr></thead>
-          <tbody>{pageRows.map(r=><React.Fragment key={r.ins_code}>
-            <tr className="chain-row">
-              <th scope="row">{r.symbol}<small>{r.underlying} · {r.option_type==='call'?'خرید':'فروش'}</small></th>
-              <td>{fmt(r.strike_price)}</td><td><bdi>{formatReportedExpiry(r.expiry_raw)}</bdi></td>
-              <td className="oi-bid">{Number(r.bid)>0?fmt(r.bid):'—'}</td>
-              <td className="oi-ask">{Number(r.ask)>0?fmt(r.ask):'—'}</td>
-              <td>{r.quality?.spread_fraction==null?'—':fmt(Number((100*r.quality.spread_fraction).toFixed(2)))+'٪'}</td>
-              <td><button aria-expanded={scenarioId===r.ins_code} onClick={()=>setScenarioId(scenarioId===r.ins_code?null:r.ins_code)}>
-                {scenarioId===r.ins_code?'بستن':'جزئیات'}</button></td>
-            </tr>
-            {scenarioId===r.ins_code && <tr className="chain-detail"><td colSpan={7}>
-              <p>{r.coverage_issue && blockers[r.coverage_issue]+" · "} آخرین معامله {fmt(r.quality?.last_trade_price)} · حجم تقاضا {fmt(r.bid_size)} · حجم عرضه {fmt(r.ask_size)} · تعداد معاملات {fmt(r.trade_count)}</p>
-              <details><summary>هشدارهای منبع</summary>{r.quality?.flags?.map(f=><div key={f}><bdi>{f}</bdi></div>)}</details>
-              <OptionsScenario row={r} onClose={()=>setScenarioId(null)}/>
-            </td></tr>}
-          </React.Fragment>)}</tbody>
-        </table>
-      </div>
-      <footer className="chain-bar">
-        <span>قیمت‌ها در واحد خام منبع</span>
-        {pageCount>1 && <><button disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>قبلی</button>
-          {fmt(currentPage)} از {fmt(pageCount)}
-          <button disabled={currentPage>=pageCount} onClick={()=>setPage(currentPage+1)}>بعدی</button></>}
-        <select aria-label="تعداد در صفحه" value={pageSize} onChange={e=>setPageSize(Number(e.target.value))}>
-          {[25,50,100].map(n=><option key={n} value={n}>{fmt(n)} ردیف</option>)}</select>
-      </footer>
-    </>}
-    {!!active.length && !unavailable && <details><summary>نمودار دارایی پایه</summary>
-      <OptionsKalman symbols={data?.universe?.filter(s=>ids.includes(s.code))??[]}/>
-    </details>}
+    {rows.length>25 && <input type="search" aria-label="فیلتر قرارداد" placeholder="فیلتر فهرست قراردادها" value={query} onChange={e=>{setQuery(e.target.value);setContract('')}}/>}
+    <small>{stamp && <>آخرین دریافت <bdi>{formatPersianTehranTimestamp(stamp)}</bdi> · </>}بررسی هر ۳۰ ثانیه</small>
+    {message ? <div className="timing-message" role="status"><strong>تصمیم در دسترس نیست</strong><p>{message}</p></div> :
+      <Monitor key={keyFor(row)} data={data} row={row} now={now}/>}
   </section>;
 }
