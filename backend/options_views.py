@@ -53,6 +53,8 @@ def scan(request):
         from backend.intraday.engine import report
         for row in rows:
             if row["ins_code"] == request.GET.get("contract"):
+                from backend.intraday.broker import crosscheck
+                row["secondary"] = crosscheck(row)
                 try:
                     row["trial"] = report(row)
                 except DatabaseError:

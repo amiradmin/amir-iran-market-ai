@@ -138,6 +138,23 @@ function MarketScreen({data,now,choose,contract,limited}) {
   </section>;
 }
 
+function BrokerCheck({value,now}) {
+  const age=now-Date.parse(value?.received);
+  const state=value?.status==='MATCHED' && !(age>=0 && age<=300000) ? 'EXPIRED' : value?.status;
+  const labels={
+    PENDING:'در انتظار دریافت از آگاه', UPSTREAM_UNAVAILABLE:'پاسخی از آگاه نرسید',
+    UNVERIFIED_MATCH:'تطبیق قرارداد تأیید نشد', EXPIRED:'داده قدیمی است',
+    DISABLED:'غیرفعال', OFFLINE:'سرویس مقایسه در دسترس نیست'
+  };
+  if(!value) return null;
+  return <details className="broker-check">
+    <summary>بررسی دوم · آگاه (MCP) · {state==='MATCHED' ?
+      value.same_number==null?'قیمت ناقص':value.same_number?'اعداد برابرند':'اعداد متفاوت‌اند' : labels[state]||'نامشخص'}</summary>
+    {state==='MATCHED' && <p>آخرین قیمت معامله در آگاه {fmt(value.agah_last)} ریال · داده اصلی {fmt(value.primary_last)} در واحد خام · دریافت پاسخ {formatPersianTehranTimestamp(value.received)}</p>}
+    <small>فقط برای مقایسه قرارداد انتخابی است. داده آگاه ممکن است با تأخیر و از حافظه موقت پنج‌دقیقه‌ای باشد. زمان معامله و یکسان بودن واحدها تأیید نشده و این داده وارد مدل نمی‌شود.</small>
+  </details>;
+}
+
 function Monitor({data,row,now,onHit}) {
   const id = keyFor(row);
   const [levels,setLevels] = usePreference('timing-alerts:'+id,{});
@@ -169,6 +186,7 @@ function Monitor({data,row,now,onHit}) {
     <small>آخرین تغییر مشاهده‌شده در قیمت معامله · {row.price_change_seen?formatPersianTehranTimestamp(row.price_change_seen):'هنوز ثبت نشده'} (زمان دریافت)</small>
     <p>اعمال {fmt(row.strike_price)} · سررسید <bdi>{formatReportedExpiry(row.expiry_raw)}</bdi> · قیمت‌ها در واحد خام منبع</p>
     {valid && <p>برای جبران فاصله خرید و فروش، تقاضا باید {percent(+row.ask/+row.bid-1)} رشد کند. کارمزد و لغزش قیمت در این عدد لحاظ نشده‌اند.</p>}
+    <BrokerCheck value={row.secondary} now={now}/>
     <section className="timing-model">
       <h2>ارزیابی پیش‌بینی تقاضا</h2>
       {!row.trial ? <p>گزارش سرور در دسترس نیست.</p> : <>
