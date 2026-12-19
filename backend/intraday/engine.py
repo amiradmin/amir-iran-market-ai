@@ -1,0 +1,128 @@
+"""Prospective observation study. No trade signals or order execution."""
+from datetime import timedelta
+from hashlib import sha256
+import json
+from statistics import mean
+
+from django.db import transaction
+from django.utils import timezone
+
+from backend.models import OptionsSnapshot
+from backend.options_coverage import identity, issue, same_day, TEHRAN
+from backend.options_quality import assess, positive
+from .models import Trial
+
+VERSION = "half-drift-v1"
+HORIZONS = (5, 15, 30)
+COST = .001  # hypothetical all-in proportional drag per side
+GRACE = timedelta(seconds=90)
+
+
+def key(row):
+    return sha256(json.dumps(identity(row)).encode()).hexdigest()
+
+
+def eligible(row, snap):
+    if issue(row, snap.underlying_observations, snap.retrieved_at):
+        return False
+    q = assess(row, "OBSERVED")
+    return (q["last_trade_price"] is not None and q["spread_fraction"] <= .05
+            and (row.get("days_remaining_raw") or 0) > 0)
+
+
+def net(entry, exit_bid):
+    return exit_bid * (1 - COST) / (entry * (1 + COST)) - 1
+
+
+def update(trial, snap, row):
+    t = snap.retrieved_at
+    if t <= trial.created:
+        return
+    out = trial.outcome
+    origin = trial.evidence
+    new_entry = "entry_id" not in out
+    if new_entry:
+        ask = positive(row.get("ask")) if row else None
+        fill = (t <= trial.created + GRACE and same_day(t, trial.created) and ask
+                and positive(row.get("ask_size")) and positive(row.get("bid"))
+                and positive(row["bid"]) <= ask and snap.response_sha256 != origin["hash"])
+        out.update(entry_id=snap.pk, entry=float(ask) if fill else None)
+    if t < trial.due:
+        return new_entry
+    out["exit_id"] = snap.pk
+    bid = positive(row.get("bid")) if row else None
+    if (t > trial.due + GRACE or not same_day(t, trial.created) or not bid
+            or not positive(row.get("bid_size")) or snap.response_sha256 == origin["hash"]
+            or (positive(row.get("ask")) and bid > positive(row["ask"]))):
+        trial.state = "MISSED"
+    else:
+        trial.state = "DONE"
+        actual = float(bid) / origin["bid"] - 1
+        out.update(actual=actual, error=abs(actual - origin["change"]), baseline=abs(actual),
+                   net=net(out["entry"], float(bid)) if out["entry"] else None)
+    return True
+
+
+@transaction.atomic
+def advance(snap):
+    now = timezone.now()
+    if not timedelta(0) <= now - snap.retrieved_at <= GRACE:
+        return
+    current = {key(r): r for r in snap.rows}
+    busy = set()
+    changed = []
+    settled = []
+    for trial in Trial.objects.select_for_update().filter(version=VERSION, state="OPEN"):
+        if update(trial, snap, current.get(trial.contract)):
+            settled.append(trial)
+        if trial.state == "OPEN":
+            busy.add((trial.contract, trial.horizon))
+    Trial.objects.bulk_update(settled, ["outcome", "state"], batch_size=100)
+    target = snap.retrieved_at - timedelta(minutes=5)
+    prior = OptionsSnapshot.objects.filter(retrieved_at__range=(target-GRACE, target)).first()
+    if not prior or not same_day(target, snap.retrieved_at) or not same_day(prior.retrieved_at, snap.retrieved_at):
+        return
+    previous = {key(r): r for r in prior.rows}
+    for contract, row in current.items():
+        past = previous.get(contract)
+        if not past or not eligible(row, snap) or not eligible(past, prior):
+            continue
+        if row["trade_count"] <= past["trade_count"]:
+            continue
+        bid = float(row["bid"])
+        change = .5 * (bid / float(past["bid"]) - 1)
+        evidence = dict(previous=prior.pk, hash=snap.response_sha256, bid=bid,
+                        ask=float(row["ask"]), change=change, cost=COST,
+                        test_entry=net(float(row["ask"]), bid*(1+change)) > 0)
+        for h in HORIZONS:
+            if (contract, h) not in busy:
+                changed.append(Trial(contract=contract, version=VERSION, origin=snap.pk,
+                                     horizon=h, evidence=evidence, created=now,
+                                     due=now+timedelta(minutes=h)))
+    Trial.objects.bulk_create(changed, ignore_conflicts=True, batch_size=200)
+
+
+def metrics(trials, horizon):
+    group = [t for t in trials if t.horizon == horizon]
+    done = [t for t in group if t.state == "DONE"]
+    missed = sum(t.state == "MISSED" for t in group)
+    candidates = [t for t in group if t.evidence["test_entry"] and t.state != "OPEN"]
+    returns = [t.outcome["net"] for t in candidates if t.outcome.get("net") is not None]
+    error = mean(t.outcome["error"] for t in done) if done else None
+    baseline = mean(t.outcome["baseline"] for t in done) if done else None
+    days = len({t.created.astimezone(TEHRAN).date() for t in done})
+    pending = next((t for t in group if t.state == "OPEN"), None)
+    show = (len(done) >= 30 and days >= 5 and missed <= len(done)/5
+            and error < baseline and pending and pending.created <= timezone.now() < pending.due)
+    return dict(minutes=horizon, n=len(done), days=days, missed=missed,
+                pending=bool(pending), error=error, baseline=baseline,
+                research=dict(change=pending.evidence["change"], bid=pending.evidence["bid"],
+                              due=pending.due.isoformat()) if show else None,
+                paired=len(returns), incomplete=len(candidates)-len(returns),
+                mean_net=mean(returns) if returns else None)
+
+
+def report(row):
+    trials = list(Trial.objects.filter(contract=key(row), version=VERSION).order_by("-created")[:3000])
+    return dict(version=VERSION, decision="NOT_READY", cost=COST,
+                horizons=[metrics(trials, h) for h in HORIZONS])

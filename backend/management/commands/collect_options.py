@@ -21,6 +21,14 @@ class Command(BaseCommand):
                 result = collect_once()
                 if result:
                     record, created = result
+                    if created:
+                        from backend.intraday.engine import advance
+                        try:
+                            advance(record)
+                        except Exception as exc:
+                            self.stderr.write(f"Intraday evaluation failed: {type(exc).__name__}")
+                            if not options["loop"]:
+                                raise CommandError("Intraday evaluation failed") from exc
                     self.stdout.write(f"snapshot={record.pk} created={created} contracts={len(record.rows)} retrieved={record.retrieved_at.isoformat()}")
                 else:
                     self.stderr.write("No fresh nonempty options observation")

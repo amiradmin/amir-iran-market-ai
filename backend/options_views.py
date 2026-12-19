@@ -38,7 +38,15 @@ def scan(request):
         coverage = audit(rows, source, status, as_of, lookup)
     except DatabaseError:
         coverage = {"status": "INSUFFICIENT_DATA", "decision": "NOT_READY", "reason": "HISTORY_ERROR"}
-    if request.GET.get("view") != "timing":
+    if request.GET.get("view") == "timing":
+        from backend.intraday.engine import report
+        for row in rows:
+            if row["ins_code"] == request.GET.get("contract"):
+                try:
+                    row["trial"] = report(row)
+                except DatabaseError:
+                    row["trial"] = None
+    else:
         volatility = volatility_by_code(set(universe), as_of)
         trends = kalman_by_code(selected.intersection(universe), as_of)
         for key, item in universe.items():

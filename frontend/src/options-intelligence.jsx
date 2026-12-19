@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { usePreference } from './preferences';
 import './options-intelligence.css';
 import './compact-market.css';
-import { alerts, evaluate, keyFor, observe, usable } from './timing.mjs';
+import { alerts, keyFor, usable } from './timing.mjs';
 
 const blockers = {
   QUOTE: 'مظنه دوطرفه نامعتبر یا ناقص',
@@ -21,12 +21,9 @@ const reasons = {
 
 function Monitor({data,row,now}) {
   const id = keyFor(row);
-  const [state,setState] = usePreference('timing-history:'+id,{});
   const [levels,setLevels] = usePreference('timing-alerts:'+id,{});
   const valid = usable(data,row,now);
-  useEffect(()=>{
-    if (valid) setState(prev=>observe(prev,data,row,Date.now()));
-  },[data,row,valid]);
+
   const invalid = +levels.stop>0 && +levels.target>0 && +levels.stop>=+levels.target;
   const hits = valid && !invalid ? alerts(row,levels) : [];
   const headline = hits.join(' · ');
@@ -36,10 +33,6 @@ function Monitor({data,row,now}) {
     document.title = row.symbol+' · '+headline;
     return ()=>{document.title=original};
   },[headline,row.symbol]);
-  const metrics = evaluate(state);
-  const pending = state.pending;
-  const current = valid && metrics.show && pending && now<pending.due &&
-    state.last?.id===data.snapshot_id;
   const problem = blockers[row.coverage_issue] || (row.days_remaining_raw<=0 ? 'سررسید امروز یا نامعتبر است' :
     row.quality?.spread_fraction>.05 ? 'شکاف قیمت بیش از ۵٪ است' :
     !row.quality?.last_trade_price ? 'معامله تأییدشده‌ای گزارش نشده' : 'زمان یا کیفیت داده کافی نیست');
@@ -56,14 +49,24 @@ function Monitor({data,row,now}) {
     <p>اعمال {fmt(row.strike_price)} · سررسید <bdi>{formatReportedExpiry(row.expiry_raw)}</bdi> · قیمت‌ها در واحد خام منبع</p>
     {valid && <p>برای جبران فاصله خرید و فروش، تقاضا باید {percent(+row.ask/+row.bid-1)} رشد کند. کارمزد و لغزش قیمت در این عدد لحاظ نشده‌اند.</p>}
     <section className="timing-model">
-      <h2>پیش‌بینی ۱۵ دقیقه‌ای تقاضا</h2>
-      {current ? <p>تغییر آزمایشی نسبت به تقاضای {fmt(pending.origin.bid)} تا <bdi>{formatPersianTehranTimestamp(new Date(pending.due).toISOString())}</bdi> برابر <bdi>{percent(pending.change)}</bdi> است.</p> :
-        <p>{!metrics.enough ? 'برای ارزیابی حداقل ۳۰ نمونه در ۵ روز با داده کافی لازم است.' : !metrics.show ? 'خطای مدل از فرض قیمت ثابت کمتر نشده است.' : 'در انتظار نمونه معتبر بعدی'}</p>}
-      <details><summary>{fmt(metrics.n)} نتیجه در {fmt(metrics.days)} روز · روش ارزیابی</summary>
-        <p>نصف تغییر نسبی تقاضا در ۵ تا ۷ دقیقه گذشته برای ۱۵ دقیقه بعد ثبت می‌شود. خطای مطلق میانگین مدل {percent(metrics.error)} و مبنای قیمت ثابت {percent(metrics.baseline)} است.</p>
-        <p>نمونه‌ها فقط هنگام باز بودن این صفحه برای همین قرارداد در مرورگر ذخیره می‌شوند. تعداد نتایج از دست‌رفته {fmt(state.missed||0)} است. اگر این تعداد از یک پنجم نتایج ثبت‌شده بیشتر شود، پیش‌بینی نمایش داده نمی‌شود.</p>
-        <p>این آزمون بر اساس زمان دریافت است. قیمت قابل اجرا، هزینه‌ها و سود را پیش‌بینی نمی‌کند.</p>
-      </details>
+      <h2>ارزیابی پیش‌بینی تقاضا</h2>
+      {!row.trial ? <p>گزارش سرور در دسترس نیست.</p> : <>
+        <div className="timing-grid">{row.trial.horizons.map(h=>{
+          const f = h.research;
+          return <div key={h.minutes}>{fmt(h.minutes)} دقیقه
+            <b>{valid && f && now<Date.parse(f.due) ? <bdi>{percent(f.change)}</bdi> : fmt(h.n)+' نتیجه'}</b>
+            <small>{valid && f && now<Date.parse(f.due) ? <>از {fmt(f.bid)} تا {formatPersianTehranTimestamp(f.due)}</> :
+              h.pending ? 'در حال آزمون' : 'منتظر داده کافی'}</small>
+          </div>
+        })}</div>
+        <details><summary>خطای مدل و بازده فرضی پس از هزینه</summary>
+          {row.trial.horizons.map(h=><p key={h.minutes}><strong>{fmt(h.minutes)} دقیقه</strong> · {fmt(h.n)} نتیجه در {fmt(h.days)} روز · بدون نتیجه {fmt(h.missed)}<br/>
+            میانگین خطای مطلق {percent(h.error)} · فرض قیمت ثابت {percent(h.baseline)}<br/>
+            میانگین بازده فرضی <bdi>{percent(h.mean_net)}</bdi> · {fmt(h.paired)} جفت قیمت کامل · {fmt(h.incomplete)} ناقص</p>)}
+          <p>مدل نصف تغییر نسبی تقاضا در حدود ۵ دقیقهٔ گذشته را برای هر افق آزمایش می‌کند. نمایش تغییر پیش‌بینی‌شده به حداقل ۳۰ نتیجه در ۵ روز، خطای کمتر از مبنا و حداکثر یک نتیجهٔ مفقود به ازای پنج نتیجهٔ کامل نیاز دارد.</p>
+          <p>اگر برآورد اولیه هزینه را پوشش دهد، ورود با عرضهٔ دریافت بعد و خروج با تقاضای سررسید پیش‌بینی شبیه‌سازی می‌شود. هزینهٔ فرضی هر طرف {percent(row.trial.cost)} است. موارد ناقص در میانگین نیستند و ممکن است بازده را خوش‌بینانه کنند. اجرای واقعی و سودآوری تأیید نشده است.</p>
+        </details>
+      </>}
     </section>
     <h2>هشدارهای من</h2>
     <div className="timing-grid">{[['entry','سقف خرید'],['target','هدف فروش'],['stop','حد ضرر']].map(([key,title])=>
@@ -91,7 +94,7 @@ export function OptionsIntelligence() {
     async function update() {
       if (busy) return;
       busy = true;
-      const params = new URLSearchParams({type: kind,view:'timing'});
+      const params = new URLSearchParams({type: kind,view:'timing',contract});
       if (key) key.split('|').forEach(id => params.append('underlying', id));
       try {
         const response = await fetch('/api/options/scan?' + params, {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]), cache: 'no-store'});
@@ -102,16 +105,16 @@ export function OptionsIntelligence() {
           setUniverse(data.universe);
           if (selected === null && data.universe.length) setSelected(data.universe.filter(s => legacy.includes(s.symbol)).map(s => s.code).slice(0,1));
         }
-        setResult({key, kind, data});
+        setResult({key, kind, contract, data});
       } catch {
-        if (!controller.signal.aborted) setResult({key, kind, data: {status:'UNAVAILABLE', rows:[]}});
+        if (!controller.signal.aborted) setResult({key, kind, contract, data: {status:'UNAVAILABLE', rows:[]}});
       } finally { busy = false; }
     }
     update();
     const timer = setInterval(update, ([30,60,300].includes(interval) ? interval : 60) * 1000);
     return () => { clearInterval(timer); controller.abort(); };
-  }, [key, kind, interval, revision, selected === null]);
-  const data = result?.key === key && result?.kind === kind ? result.data : null;
+  }, [key, kind, contract, interval, revision, selected === null]);
+  const data = result?.key === key && result?.kind === kind && result.contract === contract ? result.data : null;
   const rows = data?.rows ?? [];
   const [now,setNow] = useState(Date.now);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer)},[]);
@@ -122,7 +125,7 @@ export function OptionsIntelligence() {
     !['OBSERVED','STALE'].includes(data.status) ? 'درخواست زنجیره اختیار ناموفق بود. اتصال به سرویس را بررسی کن.' :
     !ids.length ? 'دارایی پایه را انتخاب کن.' :
     !rows.length ? 'قراردادی پیدا نشد. دارایی یا نوع قرارداد را تغییر بده.' :
-    !row ? 'برای بررسی زمان ورود و خروج، قرارداد را انتخاب کن.' : '';
+    !row ? 'برای دیدن ارزیابی، یک قرارداد انتخاب کن. جمع‌آورنده همه قراردادهای واجد شرایط را در پس‌زمینه بررسی می‌کند.' : '';
   const normalize = s => s.replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c]/g,'');
   const choices = rows.filter(r=>normalize(r.symbol).includes(normalize(query)));
   return <section className="options-panel compact-chain timing" dir="rtl">
