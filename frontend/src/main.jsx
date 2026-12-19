@@ -168,7 +168,7 @@ function Dashboard() {
   const [marketRows, setMarketRows] = useState(undefined);
   const [report, setReport] = useState(undefined);
   const [showMarket, setShowMarket] = usePreference('options-layout-market-open', window.location.hash === '#market-data');
-  const [showLegacy, setShowLegacy] = usePreference('options-layout-legacy-visible', false);
+  const [showLegacy, setShowLegacy] = usePreference('compact-tools-visible', false);
   const [refresh, setRefresh] = useState(0);
   const [selectedSymbol, setSelectedSymbol] = usePreference('selected-market-symbol', null);
   const [sortOrder, setSortOrder] = useState('watchlist');
@@ -241,8 +241,8 @@ function Dashboard() {
   return (
     <>
       <a className="skip-link" href="#dashboard">رفتن به محتوای اصلی</a>
-      <div className="workspace">
-        <aside className="sidebar">
+      <div className="workspace compact-market">
+        {showLegacy && <aside className="sidebar">
           <div className="brand">
             <span className="brand-mark" aria-hidden="true">ا</span>
             <div><strong>امیر</strong><span>هوش مصنوعی بازار ایران</span></div>
@@ -271,21 +271,12 @@ function Dashboard() {
               <HealthStatus label={<bdi dir="ltr">TimescaleDB</bdi>} status={database} />
             </dl>
           </section>
-        </aside>
+        </aside>}
 
         <main id="dashboard">
-          <header className="page-heading">
-            <div>
-              <h1>مرکز معاملات اختیار معامله</h1>
-              <p>دیده‌بان تخصصی آپشن · پژوهش نوسان‌گیری و تصمیم‌گیری دستی</p>
-            </div>
-            <button className="refresh-button" onClick={refreshMarket} disabled={showLegacy && report === undefined}>
-              <span aria-hidden="true">↻</span> به‌روزرسانی
-            </button>
-          </header>
-
           <OptionsIntelligence />
-          <button type="button" className="decision-filter" aria-expanded={showLegacy} onClick={() => setShowLegacy(v => !v)}>{showLegacy ? "پنهان کردن امکانات قبلی بازار" : "نمایش امکانات قبلی بازار"}</button>
+          {showLegacy && <button className="decision-filter" onClick={refreshMarket}>تازه‌سازی بخش‌های دیگر</button>}
+          <button type="button" className="decision-filter" aria-expanded={showLegacy} onClick={() => setShowLegacy(v => !v)}>{showLegacy ? "بستن سایر ابزارها" : "سایر ابزارهای بازار"}</button>
           {showLegacy && <>
           <Architecture onOpenMarket={() => setShowMarket(true)} />
           <TradingDashboard refresh={refresh} />
