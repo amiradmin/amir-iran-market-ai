@@ -201,6 +201,17 @@ function Monitor({data,row,now,onHit}) {
             <small>آموزش اولیه ریج {fmt(Math.min(20,h.training??0))} از ۲۰ · آزمون {fmt(h.comparison?.n??0)}</small>
           </div>
         })}</div>
+        <details className="net-study"><summary>آزمون فرصت‌ها پس از هزینه · مدل بازده خالص</summary>
+          {row.trial.horizons.map(({net_model:m,minutes})=>m && <p key={minutes}>
+            <strong>{fmt(minutes)} دقیقه</strong> · آموزش تا آخرین پیش‌بینی این قرارداد · {fmt(m.rows)} نمونه در {fmt(m.batches)} نوبت
+            <br/>آزمون همین قرارداد · {fmt(m.n)} کامل و {fmt(m.missing)} ناقص
+            {m.n>0 && <><br/>میانگین خطای مطلق · مدل {percent(m.mae)} · قیمت ثابت {percent(m.baseline)}
+            <br/>میانگین بازده همه نمونه‌های کامل <bdi>{percent(m.all_net)}</bdi></>}
+            <br/>پیش‌بینی بازده مثبت · {fmt(m.selected)} آزمون کامل، {fmt(m.wins)} سودده و {fmt(m.unpriced)} ناقص
+            {m.selected>0 && <> · میانگین بازده فرضی <bdi>{percent(m.mean_net)}</bdi></>}
+          </p>)}
+          <small>مدل ریج برای هر نوع اختیار و بازه، از قراردادهای کل بازار با حداقل ۱۰۰ نمونه در ۲۰ نوبت آموزش می‌بیند. هر پیش‌بینی قبل از مشاهده نتیجه ذخیره می‌شود. خرید با عرضه دریافت بعد و فروش با تقاضای پایان بازه، با هزینه فرضی {percent(row.trial.cost)} در هر سمت محاسبه می‌شود. نمونه‌های ناقص در میانگین نیستند. این نتایج سیگنال معامله نیستند.</small>
+        </details>
         <details><summary>خطای مدل و بازده فرضی پس از هزینه</summary>
           {row.trial.horizons.map(h=><p key={h.minutes}><strong>{fmt(h.minutes)} دقیقه</strong> · {fmt(h.n)} نتیجه در {fmt(h.days)} روز · بدون نتیجه {fmt(h.missed)}<br/>
             میانگین خطای مطلق {percent(h.error)} · فرض قیمت ثابت {percent(h.baseline)}<br/>

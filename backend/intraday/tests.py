@@ -195,3 +195,69 @@ class TrialTests(TestCase):
         report = scan_market(source, "OBSERVED", snap.retrieved_at, lambda a,b:past, {"1","7"})
         self.assertEqual(report["reason"], "REPEATED")
         self.assertEqual({i["code"]:i["total"] for i in report["symbols"]},{"1":1,"7":0})
+
+    def test_return_training_is_once_and_after_forecast(self):
+        from .models import ReturnLearner
+        from .returns import VERSION
+        self.tick(6,112,3)
+        self.tick(10,114,4)
+        stats = ReturnLearner.objects.get(name=VERSION).stats
+        self.assertEqual(stats["call-5"]["rows"], 1)
+        self.assertNotIn("call-15",stats)
+        self.assertNotIn("put-5",stats)
+        fresh = Trial.objects.get(horizon=5,state="OPEN")
+        self.assertEqual(fresh.evidence["learner"]["rows"],0)
+        self.assertIsNone(fresh.evidence["learner"]["estimate"])
+        self.tick(11,115,5)
+        self.tick(15,117,6)
+        self.assertEqual(Trial.objects.get(horizon=5,state="OPEN").evidence["learner"]["rows"],1)
+
+    def test_missing_fill_never_teaches_zero_return(self):
+        from .models import ReturnLearner
+        self.tick(10,110,3)
+        self.assertNotIn("call-5",ReturnLearner.objects.get().stats)
+
+    def test_ridge_needs_distinct_batches(self):
+        from .returns import train, weights
+        stats = {}
+        for i in range(100):
+            train(stats,[1.,(-1.)**i],.02*(-1.)**i,1)
+        self.assertIsNone(weights(stats))
+        for i in range(20):
+            train(stats,[1.,(-1.)**i],.02*(-1.)**i,i+2)
+        intercept,slope = weights(stats)
+        self.assertAlmostEqual(intercept,0)
+        self.assertAlmostEqual(slope,120*.02/125)
+
+    def test_net_model_reports_costs_and_missing_opportunities(self):
+        from types import SimpleNamespace
+        from .returns import performance, VERSION
+        def trial(y, p, status="DONE"):
+            return SimpleNamespace(evidence={"learner":dict(version=VERSION,estimate=p,baseline=-.01)},
+                                   outcome={"net":y},state=status)
+        result = performance([trial(.02,.01),trial(-.04,.01),trial(-.02,-.01),
+                              trial(None,.01,"MISSED"),trial(None,.01,"OPEN")])
+        self.assertEqual((result["n"],result["wins"],result["selected"],result["unpriced"]),(3,1,2,1))
+        self.assertAlmostEqual(result["mean_net"],-.01)
+        self.assertAlmostEqual(result["mae"],.07/3)
+        self.assertAlmostEqual(result["baseline"],.07/3)
+
+    def test_persisted_forecast_is_scored_only_after_exit(self):
+        from .models import ReturnLearner
+        from .returns import train, VERSION
+        self.tick(6,111,3)
+        state = ReturnLearner.objects.get(name=VERSION)
+        pool = state.stats.setdefault("call-5",{})
+        for i in range(100):
+            train(pool,[1.]+[0.]*8,.02,i+100)
+        state.save()
+        self.tick(10,114,4)
+        prediction = Trial.objects.get(horizon=5,state="OPEN").evidence["learner"]
+        self.assertAlmostEqual(prediction["estimate"],.02*100/105)
+        self.assertEqual(report(self.row)["horizons"][0]["net_model"]["n"],0)
+        self.tick(11,115,5)
+        self.tick(15,120,6)
+        result = report(self.row)["horizons"][0]["net_model"]
+        self.assertEqual((result["n"],result["wins"]),(1,1))
+        self.assertAlmostEqual(result["mean_net"],net(116,120))
+        self.assertAlmostEqual(result["mae"],abs(net(116,120)-prediction["estimate"]))

@@ -11,6 +11,7 @@ from backend.models import OptionsSnapshot
 from backend.options_coverage import identity, issue, same_day, TEHRAN
 from backend.options_quality import assess, positive
 from .models import Trial
+from . import returns as learner
 
 VERSION = "half-drift-v1"
 HORIZONS = (5, 15, 30)
@@ -69,6 +70,9 @@ def advance(snap):
     now = timezone.now()
     if not timedelta(0) <= now - snap.retrieved_at <= GRACE:
         return
+    state = learner.begin(snap)
+    if state is None:
+        return
     current = {key(r): r for r in snap.rows}
     busy = set()
     changed = []
@@ -82,6 +86,7 @@ def advance(snap):
     target = snap.retrieved_at - timedelta(minutes=5)
     prior = OptionsSnapshot.objects.filter(retrieved_at__range=(target-GRACE, target)).first()
     if not prior or not same_day(target, snap.retrieved_at) or not same_day(prior.retrieved_at, snap.retrieved_at):
+        learner.finish(state, settled)
         return
     previous = {key(r): r for r in prior.rows}
     for contract, row in current.items():
@@ -95,12 +100,16 @@ def advance(snap):
         evidence = dict(previous=prior.pk, hash=snap.response_sha256, bid=bid,
                         ask=float(row["ask"]), change=change, cost=COST,
                         test_entry=net(float(row["ask"]), bid*(1+change)) > 0)
+        x = learner.features(row, past, snap, prior)
+        flat = net(float(row["ask"]), bid)
         for h in HORIZONS:
             if (contract, h) not in busy:
                 changed.append(Trial(contract=contract, version=VERSION, origin=snap.pk,
-                                     horizon=h, evidence=evidence, created=now,
+                                     horizon=h, evidence={**evidence, "learner": learner.freeze(
+                                         state, row["option_type"], h, x, flat)}, created=now,
                                      due=now+timedelta(minutes=h)))
     Trial.objects.bulk_create(changed, ignore_conflicts=True, batch_size=200)
+    learner.finish(state, settled)
 
 
 def replay(group):
@@ -167,7 +176,7 @@ def metrics(trials, horizon):
     pending = next((t for t in group if t.state == "OPEN"), None)
     show = (len(done) >= 30 and days >= 5 and missed <= len(done)/5
             and error < baseline and pending and pending.created <= timezone.now() < pending.due)
-    return dict(training=sum('recorded' in t.outcome for t in done), comparison=replay(group), minutes=horizon, n=len(done), days=days, missed=missed,
+    return dict(net_model=learner.performance(group), training=sum('recorded' in t.outcome for t in done), comparison=replay(group), minutes=horizon, n=len(done), days=days, missed=missed,
                 pending=bool(pending), error=error, baseline=baseline,
                 research=dict(change=pending.evidence["change"], bid=pending.evidence["bid"],
                               due=pending.due.isoformat()) if show else None,

@@ -18,3 +18,10 @@ class Trial(models.Model):
             models.UniqueConstraint(fields=["version", "contract", "horizon"], condition=models.Q(state="OPEN"), name="trial_open"),
         ]
         indexes = [models.Index(fields=["contract", "version", "-created"], name="trial_lookup")]
+
+
+class ReturnLearner(models.Model):
+    """Sufficient statistics for one prospective return model."""
+    name = models.CharField(max_length=64, primary_key=True)
+    stats = models.JSONField(default=dict)
+    last_origin = models.BigIntegerField(default=0)
