@@ -3,8 +3,10 @@ from __future__ import annotations
 from django.urls import path
 
 from backend import trading_views, views, options_views
+from backend.intraday.daily_results import daily_results
 
 urlpatterns = [
+    path("api/options/results", daily_results),
     path("api/options/scan", options_views.scan),
     path("api/options/health", options_views.collector_health),
     path("api/options/scenario", options_views.scenario),

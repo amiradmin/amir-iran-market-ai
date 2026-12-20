@@ -1,3 +1,4 @@
+import SavedResults from "./SavedResults";
 import {formatPersianTehranTimestamp,formatReportedExpiry} from './dates';
 import React, { useEffect, useState, useRef } from 'react';
 import { usePreference } from './preferences';
@@ -357,5 +358,6 @@ export function OptionsIntelligence() {
     {message ? <div className="timing-message" role="status"><strong>تصمیم در دسترس نیست</strong><p>{message}</p></div> :
       <Monitor key={keyFor(row)} data={data} row={row} now={now} onHit={setPriceHit}/>}
     <Sound data={data} now={now} priceHit={priceHit}/>
+    <SavedResults revision={revision}/>
   </section>;
 }

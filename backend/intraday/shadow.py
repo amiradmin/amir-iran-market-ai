@@ -107,8 +107,10 @@ def predict(origin):
     return len(ready)
 
 
-def report(contract=None):
+def report(contract=None, *, start=None, end=None):
     rows = DirectionShadow.objects.filter(version=VERSION).select_related("trial")
+    if start is not None and end is not None:
+        rows = rows.filter(trial__created__gte=start, trial__created__lt=end, trial__version=engine.VERSION)
     if contract:
         rows = rows.filter(trial__contract=contract)
     result = {}

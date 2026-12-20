@@ -1,0 +1,13 @@
+.daily-results {margin:1.4rem 0;padding:1rem;background:#102131;border:1px solid #294457;border-radius:12px;font-size:.9rem;min-width:0}
+.daily-title {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem}
+.timing .daily-title h2 {margin:0}
+.timing .daily-title select {width:auto;max-width:100%;font-size:.84rem}
+.daily-totals {display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin-block:1rem}
+.daily-totals>div {background:#162e40;padding:.65rem;border-radius:8px}
+.daily-totals strong {display:block;color:#9ce3d6;font-size:1.25rem}
+.daily-scroll {overflow-x:auto;margin-bottom:.75rem}
+.daily-results table {width:100%;border-collapse:collapse;white-space:nowrap;font-size:.85rem}
+.daily-results :is(th,td) {text-align:center;padding:.65rem .5rem;border-bottom:1px solid #294457}
+.daily-results thead {color:#b4c9da}
+.daily-results details {margin-top:1rem}
+@media(max-width:540px){.daily-totals {grid-template-columns:1fr 1fr}}
