@@ -36,7 +36,7 @@ class ShadowTests(TestCase):
         item = DirectionShadow.objects.get()
         self.assertEqual(item.training_batches, 20)
         self.assertEqual(item.training_rows, 100)
-        self.assertEqual(set(item.predictions), set(shadow.MODELS))
+        self.assertEqual(set(item.predictions), set(shadow.MODELS) | {"_paper"})
         self.assertEqual(item.predictions["xgboost"], "up")
         self.assertEqual(item.predictions["lightgbm"], "up")
         self.assertEqual(shadow.report()["status"], "INSUFFICIENT_DATA")

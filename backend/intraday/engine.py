@@ -11,7 +11,7 @@ from backend.models import OptionsSnapshot
 from backend.options_coverage import identity, issue, same_day, TEHRAN
 from backend.options_quality import assess, positive
 from .models import Trial
-from . import returns as learner
+from . import experiment, returns as learner
 
 VERSION = "half-drift-v1"
 HORIZONS = (5, 15, 30)
@@ -95,6 +95,10 @@ def advance(snap):
         return cycle
     cycle["reason"] = "NO_BASE" if not snap.underlying_observations.get("rows") else "NO_ACTIVITY"
     previous = {key(r): r for r in prior.rows}
+    recent = OptionsSnapshot.objects.filter(
+        retrieved_at__range=(snap.retrieved_at-timedelta(minutes=10), snap.retrieved_at)
+    ).order_by("-retrieved_at").values_list("retrieved_at", "underlying_observations__rows")[:11]
+    vol = experiment.volatility(recent)
     for contract, row in current.items():
         past = previous.get(contract)
         if not past or not eligible(row, snap) or not eligible(past, prior):
@@ -108,6 +112,8 @@ def advance(snap):
                         ask=float(row["ask"]), change=change, cost=COST,
                         test_entry=net(float(row["ask"]), bid*(1+change)) > 0)
         x = learner.features(row, past, snap, prior)
+        evidence.update(extra_v2=experiment.features(row, past, snap, prior, vol.get(row["underlying_code"])),
+                        depth=min(float(row["bid_size"]), float(row["ask_size"])))
         flat = net(float(row["ask"]), bid)
         for h in HORIZONS:
             if (contract, h) not in busy:

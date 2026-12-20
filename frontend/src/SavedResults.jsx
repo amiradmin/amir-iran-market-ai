@@ -5,7 +5,36 @@ const number = n => n.toLocaleString('fa-IR');
 const pct = n => n == null ? '—' : n.toLocaleString('fa-IR', {style:'percent', maximumFractionDigits:2});
 const dateLabel = day => new Date(day+'T12:00:00Z').toLocaleDateString('fa-IR-u-ca-persian',
   {timeZone:'Asia/Tehran', year:'numeric', month:'long', day:'numeric'});
-const models = {lightgbm:'LightGBM', xgboost:'XGBoost', ridge_classifier:'Ridge', majority:'کلاس پرتکرار', drift:'مدل پایه'};
+const models = {ensemble:'ترکیبی',lightgbm:'LightGBM', xgboost:'XGBoost', ridge_classifier:'Ridge', majority:'کلاس پرتکرار', drift:'مدل پایه'};
+
+function Curve({values}) {
+  if (!values.length) return '—';
+  const low=Math.min(...values), high=Math.max(...values);
+  const y=v=>high===low?16:30-28*(v-low)/(high-low);
+  return <svg width="108" height="32" viewBox="0 0 108 32" role="img" aria-label="سود و زیان تجمعی از چپ به راست">
+    <path d={'M0 '+y(0)+' H108'} stroke="#668294" strokeDasharray="3 2"/>
+    <polyline fill="none" strokeWidth="1.7" stroke={values.at(-1)>=0?'#80dfce':'#ffaf92'}
+      points={values.map((v,i)=>[1+i*106/(values.length-1),y(v)].join(',')).join(' ')}/>
+  </svg>;
+}
+
+function Paper({group}) {
+  const num=v=>v==null?'—':v.toLocaleString('fa-IR',{maximumFractionDigits:4});
+  const entries=Object.entries(group.models).filter(([,s])=>s.paper);
+  if (!entries.length) return null;
+  return <div>
+    <p>مدل ترکیبی · {number(group.models.ensemble.selected)} ورود فرضی · {number(group.wait)} انتظار</p>
+    <div className="daily-scroll"><table aria-label="نتایج معاملات آزمایشی">
+      <thead><tr>{['مدل','ورود فرضی','تکمیل','برد','ضریب سود','میانگین بازده','سود خالص','بیشترین افت','روند سود'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{entries.reverse().map(([name,{paper:p,selected}])=><tr key={name}>
+        <th>{models[name]}</th><td>{number(selected)}</td><td>{number(p.n)}</td>
+        <td>{pct(p.win)}</td><td>{num(p.factor)}</td><td><bdi>{pct(p.expected)}</bdi></td>
+        <td><bdi>{num(p.pnl)}</bdi></td><td>{num(p.drawdown)}</td><td><Curve values={p.curve}/></td>
+      </tr>)}</tbody>
+    </table></div>
+    <small>برای هر ورود یک واحد سرمایهٔ فرضی در نظر گرفته شده است. سود و افت به همین واحد و بر اساس خروج‌های تکمیل‌شده‌اند. هزینهٔ فرضی هر طرف ۰٫۱٪ است. بدون زیان، ضریب سود تعریف نمی‌شود.</small>
+  </div>;
+}
 
 export function Report({data}) {
   const sum = key => data.horizons.reduce((n,h)=>n+h[key],0);
@@ -26,16 +55,18 @@ export function Report({data}) {
     </table></div>
     <small>دقت فقط برای نتایج کامل است. افزایش، کاهش و بدون تغییر جدا حساب می‌شوند. بازده، میانگین معاملات شبیه‌سازی‌شده با ورود و خروج معتبر پس از هزینهٔ فرضی است. موارد ناقص می‌توانند نتیجه را خوش‌بینانه کنند.</small>
     {pools.length ? <details><summary>مقایسهٔ مدل‌ها روی پیش‌بینی‌های مشترک</summary>
+      {pools.some(([,g])=>g.models.ensemble) && <small>نسخهٔ ۲ فقط برای ارزیابی است. ورود فرضی ترکیبی به حداقل ۱۰۰ ارزیابی قبلی، ۷۰٪ وزن رأی صعودی، بازده برآوردی مثبت، عمق دوطرفه و شکاف حداکثر ۲٪ نیاز دارد. سهم رأی احتمال برد نیست. محاسبات اختیار با نرخ و سود تقسیمی صفر فرض شده‌اند.</small>}
       {pools.map(([pool,g])=>{
         const [type,m] = pool.split('-');
         return <div key={pool}>
-          <p>{type==='call'?'اختیار خرید':'اختیار فروش'} · {number(Number(m))} دقیقه · {number(g.evaluated)} ارزیابی، {number(g.pending)} در انتظار، {number(g.missing)} ناقص</p>
+          <p>{g.legacy ? "نسخهٔ قبلی" : "نسخهٔ ۲"} · {type==='call'?'اختیار خرید':'اختیار فروش'} · {number(Number(m))} دقیقه · {number(g.evaluated)} ارزیابی، {number(g.pending)} در انتظار، {number(g.missing)} ناقص</p>
           {g.evaluated>0 && <div className="daily-scroll"><table>
             <thead><tr><th>مدل</th><th>درست</th><th>غلط</th><th>دقت</th></tr></thead>
             <tbody>{Object.entries(g.models).map(([name,s])=><tr key={name}>
               <th>{models[name]||name}</th><td>{number(s.correct)}</td><td>{number(s.wrong)}</td><td>{pct(s.accuracy)}</td>
             </tr>)}</tbody>
           </table></div>}
+          <Paper group={g}/>
         </div>;
       })}
     </details> : <p>برای مقایسهٔ مدل‌ها در این روز پیش‌بینی مشترکی ثبت نشده است.</p>}
